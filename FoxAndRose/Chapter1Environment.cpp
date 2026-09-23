@@ -49,7 +49,11 @@ void Chapter1::UpdateCreatures(float dt)
     for (size_t index = 0; index < m_Creatures.size(); ++index)
     {
         Creature& c = m_Creatures[index];
-        c.alert = visible && Length(c.position, m_Player) < 7;
+        if (!c.IsActive())
+        {
+            continue;
+        }
+        c.alert = visible && Length(c.LocalPosition(), m_Player) < 7;
         c.upright =
             c.alert ? (std::max)(0.0f, c.upright - dt * 4) : (std::min)(1.0f, c.upright + dt * 2);
         Vec2 goal{c.home.x + std::cos(m_Time * 0.35f + index * 2) * 0.65f,
@@ -66,15 +70,15 @@ void Chapter1::UpdateCreatures(float dt)
                         m_Observation.bottom - 1.4f};
             }
         }
-        float dx = goal.x - c.position.x, dy = goal.y - c.position.y;
+        float dx = goal.x - c.LocalPosition().x, dy = goal.y - c.LocalPosition().y;
         if (std::sqrt(dx * dx + dy * dy) < 0.08f)
             continue;
         float heading = std::atan2(dy, dx), speed = c.alert ? 1.0f : 0.55f;
         int steps = (std::max)(1, static_cast<int>(std::ceil(speed * dt / 0.08f)));
         for (int step = 0; step < steps; ++step)
         {
-            Vec2 candidate{c.position.x + std::cos(heading) * speed * dt / steps,
-                           c.position.y + std::sin(heading) * speed * dt / steps};
+            Vec2 candidate{c.LocalPosition().x + std::cos(heading) * speed * dt / steps,
+                           c.LocalPosition().y + std::sin(heading) * speed * dt / steps};
             if (candidate.x < m_Observation.left + 1.4f ||
                 candidate.x > m_Observation.right - 1.35f ||
                 candidate.y < m_Observation.top + 1.4f ||
@@ -83,11 +87,11 @@ void Chapter1::UpdateCreatures(float dt)
                 break;
             bool clear = true;
             for (size_t other = 0; other < m_Creatures.size(); ++other)
-                if (other != index && Length(candidate, m_Creatures[other].position) < 1.4f)
+                if (other != index && Length(candidate, m_Creatures[other].LocalPosition()) < 1.4f)
                     clear = false;
             if (!clear)
                 break;
-            c.position = candidate;
+            c.LocalPosition() = candidate;
             c.heading = heading;
             c.phase += speed * dt / steps * 7;
         }
@@ -96,7 +100,7 @@ void Chapter1::UpdateCreatures(float dt)
 
 void Chapter1::DrawCreature(Renderer& r, const Creature& creature)
 {
-    Vec2 center = Project(creature.position.x, creature.position.y);
+    Vec2 center = Project(creature.WorldPosition().x, creature.WorldPosition().y);
     const float margin = 90 * m_Scale / 30;
     if (center.x < -margin || center.x > m_Width + margin || center.y < -margin ||
         center.y > m_Height + margin)
@@ -113,16 +117,16 @@ void Chapter1::DrawShadows(Renderer& r)
     const Color mask{1, 1, 1, 1};
     for (const Box& box : m_Boxes)
     {
-        if (box.kind == 7)
+        if (!box.IsVisible() || box.kind == 7)
             continue; // Mesh does not cast an opaque wall-shaped shadow.
-        Vec2 center = Project(box.x, box.y);
+        Vec2 center = Project(box.WorldPosition().x, box.WorldPosition().y);
         if (center.x < -250 || center.x > m_Width + 250 || center.y < -200 ||
             center.y > m_Height + 200)
             continue;
-        Vec2 points[] = {Project(box.x, box.y),
-                         Project(box.x + box.w, box.y),
-                         Project(box.x + box.w, box.y + box.d),
-                         Project(box.x, box.y + box.d)};
+        Vec2 points[] = {Project(box.WorldPosition().x, box.WorldPosition().y),
+                         Project(box.WorldPosition().x + box.w, box.WorldPosition().y),
+                         Project(box.WorldPosition().x + box.w, box.WorldPosition().y + box.d),
+                         Project(box.WorldPosition().x, box.WorldPosition().y + box.d)};
         float height = box.h + (box.kind == 2 ? 3.1f : 0);
         Vec2 offset{height * m_Scale * 0.7f, height * m_Scale * 0.28f};
         r.Quad(points[0], points[1], points[2], points[3], mask);
@@ -139,12 +143,20 @@ void Chapter1::DrawShadows(Renderer& r)
     }
     for (const Creature& creature : m_Creatures)
     {
-        Vec2 p = Project(creature.position.x, creature.position.y);
+        if (!creature.IsVisible())
+        {
+            continue;
+        }
+        Vec2 p = Project(creature.WorldPosition().x, creature.WorldPosition().y);
         r.Ellipse({p.x + 12, p.y + 5}, 28, 9, mask);
     }
     for (const Plant& plant : m_Plants)
     {
-        Vec2 p = Project(plant.x, plant.y);
+        if (!plant.IsVisible())
+        {
+            continue;
+        }
+        Vec2 p = Project(plant.WorldPosition().x, plant.WorldPosition().y);
         float margin = plant.size * 32 + 16;
         if (p.x < -margin || p.x > m_Width + margin || p.y < -margin || p.y > m_Height + margin)
         {

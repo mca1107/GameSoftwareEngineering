@@ -125,7 +125,10 @@ void Chapter1::DrawMinimap(Renderer& r)
     area(31.4f, 1.4f, 9.2f, 27.2f, {0.32f, 0.37f, 0.31f});
     for (size_t i = 0; i < m_Plants.size(); i += 12)
     {
-        r.Ellipse(map({m_Plants[i].x, m_Plants[i].y}), 1.1f, 0.7f, {0.33f, 0.47f, 0.26f});
+        r.Ellipse(map({m_Plants[i].WorldPosition().x, m_Plants[i].WorldPosition().y}),
+                  1.1f,
+                  0.7f,
+                  {0.33f, 0.47f, 0.26f});
     }
     for (const Box& box : m_Boxes)
     {
@@ -134,7 +137,7 @@ void Chapter1::DrawMinimap(Renderer& r)
                       : box.kind == 9  ? Color(0.55f, 0.41f, 0.25f)
                       : box.kind == 13 ? Color(0.61f, 0.48f, 0.31f)
                                        : Color(0.48f, 0.51f, 0.43f);
-        area(box.x, box.y, box.w, box.d, color);
+        area(box.WorldPosition().x, box.WorldPosition().y, box.w, box.d, color);
     }
     auto marker = [&](Vec2 p, bool active)
     {
@@ -162,7 +165,7 @@ void Chapter1::DrawMinimap(Renderer& r)
     }
     for (const Creature& creature : m_Creatures)
     {
-        r.Ellipse(map(creature.position), 2, 2, {0.8f, 0.34f, 0.27f});
+        r.Ellipse(map(creature.LocalPosition()), 2, 2, {0.8f, 0.34f, 0.27f});
     }
     r.Ellipse(map(m_Player), 3, 3, {1, 1, 1});
 }

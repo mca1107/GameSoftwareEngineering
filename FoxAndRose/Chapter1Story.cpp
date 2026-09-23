@@ -317,7 +317,7 @@ void Chapter1::UpdateStory(float dt)
 
 void Chapter1::DrawRose(Renderer& r)
 {
-    Vec2 p = Project(m_Rose.x, m_Rose.y);
+    Vec2 p = Project(m_RoseActor.WorldPosition().x, m_RoseActor.WorldPosition().y);
     float s = m_Scale / 30;
     r.Ellipse({p.x + s, p.y + 2 * s}, 10 * s, 4 * s, {0.01f, 0.02f, 0.02f, 0.3f});
     r.DrawModel(Renderer::Model::Rose, p, s * 0.76f);
@@ -326,7 +326,7 @@ void Chapter1::DrawRose(Renderer& r)
 
 void Chapter1::DrawSpeaker(Renderer& r)
 {
-    Vec2 p = Project(m_Speaker.x, m_Speaker.y);
+    Vec2 p = Project(m_SpeakerActor.WorldPosition().x, m_SpeakerActor.WorldPosition().y);
     float s = m_Scale / 30;
     float breath = m_CreatureDead ? 0 : std::sin(m_Time * 6) * 1.2f * s;
     r.Ellipse(p, 42 * s, 12 * s, {0.02f, 0.03f, 0.025f, 0.3f});

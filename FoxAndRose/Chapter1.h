@@ -1,5 +1,6 @@
 #pragma once
 #include "Renderer.h"
+#include "SceneGraph.h"
 #include "InventoryPanel.h"
 #include <vector>
 #include <string>
@@ -7,6 +8,11 @@
 class Chapter1
 {
 public:
+    SceneGraph& Scene()
+    {
+        return m_Scene;
+    }
+
     Chapter1();
     ~Chapter1();
     void StopSound();
@@ -50,6 +56,7 @@ public:
     }
 
 private:
+    SceneGraph m_Scene;
     enum class Dialogue
     {
         None,
@@ -83,7 +90,12 @@ private:
     bool m_InventoryLearned = false;
     const std::wstring m_MapName = L"여우와 장미의 거점";
     static constexpr float GroundScale = 1.2f;
-    Vec2 m_Rose{6, 33}, m_Speaker{39, 36}, m_Exit{1.6f, 25.5f};
+    Actor& m_RoseActor = m_Scene.Root().CreateChild<Actor>("Rose", Vec2{6, 33});
+    Actor& m_SpeakerActor = m_Scene.Root().CreateChild<Actor>("Speaker", Vec2{39, 36});
+    Actor& m_ExitActor = m_Scene.Root().CreateChild<Actor>("Departure", Vec2{1.6f, 25.5f});
+    Vec2& m_Rose = m_RoseActor.LocalPosition();
+    Vec2& m_Speaker = m_SpeakerActor.LocalPosition();
+    Vec2& m_Exit = m_ExitActor.LocalPosition();
     const std::vector<DialogueLine>& DialogueLines() const;
     void StartDialogue(Dialogue dialogue);
     void UpdateStory(float dt);
@@ -106,29 +118,53 @@ private:
 
     RoomBounds m_Observation{17, 1, 24, 8};
 
-    struct Box
+    struct Box : Actor
     {
-        float x, y, w, d, h;
+        Box(float x,
+            float y,
+            float width,
+            float depth,
+            float height,
+            Color tint,
+            bool collision,
+            int model)
+            : Actor("Prop", {x, y}), w(width), d(depth), h(height), color(tint), solid(collision),
+              kind(model)
+        {
+        }
+
+        float w, d, h;
         Color color;
         bool solid;
         int kind;
     };
 
-    struct Plant
+    struct Plant : Actor
     {
-        float x, y, size;
+        Plant(float x, float y, float scale) : Actor("Plant", {x, y}), size(scale)
+        {
+        }
+
+        float size;
     };
 
-    struct Creature
+    struct Creature : Actor
     {
-        Vec2 position, home;
+        Creature(Vec2 at, Vec2 origin, float animation, float direction, bool alerted)
+            : Actor("Creature", at), home(origin), phase(animation), heading(direction),
+              alert(alerted)
+        {
+        }
+
+        Vec2 home;
         float phase = 0, heading = 0;
         bool alert = false;
         bool returning = false;
         float upright = 1;
     };
 
-    std::vector<Creature> m_Creatures;
+    ActorGroup<Creature>& m_Creatures =
+        m_Scene.Root().CreateChild<ActorGroup<Creature>>("Creatures");
     float m_Time = 0;
     int m_Facing = 0;
     bool m_Moving = false;
@@ -147,10 +183,21 @@ private:
         Leaving,
         Complete
     };
-    std::vector<Box> m_Boxes;
-    std::vector<Plant> m_Plants;
-    Vec2 m_Player{7, 35}, m_Camera{7, 35};
-    Vec2 m_Storage{4, 34}, m_Food{38, 5}, m_Supplies{4, 5};
+    ActorGroup<Box>& m_Boxes = m_Scene.Root().CreateChild<ActorGroup<Box>>("Boxes");
+    ActorGroup<Plant>& m_Plants = m_Scene.Root().CreateChild<ActorGroup<Plant>>("Plants");
+    Actor& m_PlayerActor = m_Scene.Root().CreateChild<Actor>("Fox", Vec2{7, 35});
+    Vec2& m_Player = m_PlayerActor.LocalPosition();
+    Vec2 m_Camera{7, 35};
+    Actor& m_StorageActor = m_Scene.Root().CreateChild<Actor>("Storage", Vec2{4, 34});
+    Actor& m_FoodActor = m_Scene.Root().CreateChild<Actor>("Food", Vec2{38, 5});
+    Actor& m_SuppliesActor = m_Scene.Root().CreateChild<Actor>("Supplies", Vec2{4, 5});
+    Vec2& m_Storage = m_StorageActor.LocalPosition();
+    Vec2& m_Food = m_FoodActor.LocalPosition();
+    Vec2& m_Supplies = m_SuppliesActor.LocalPosition();
+    void InitializeScene();
+    void DrawTerrain(Renderer& r);
+    void DrawPlacedObject(Renderer& r, int type);
+    void DrawEffects(Renderer& r);
     Quest m_Quest = Quest::NotAccepted;
     bool m_HasFood = false, m_HasSupplies = false, m_Moved = false;
     bool m_EncounterSeen = false;

@@ -31,6 +31,12 @@ enum class Screen
 };
 Screen screen = Screen::Main;
 BookMenu bookMenu;
+SceneGraph applicationScene;
+Actor& menuActor = applicationScene.Root().CreateChild<Actor>("BookMenu");
+Actor& chapter1Actor = applicationScene.Root().CreateChild<Actor>("Chapter1");
+Actor& chapter2Actor = applicationScene.Root().CreateChild<Actor>("Chapter2");
+Actor& inventoryActor = applicationScene.Root().CreateChild<Actor>("Inventory");
+Actor& pauseActor = applicationScene.Root().CreateChild<Actor>("Pause");
 InventoryViewState inventoryView;
 std::unique_ptr<Renderer> renderer;
 std::unique_ptr<Chapter1> chapter1;
@@ -83,31 +89,68 @@ void DrawButton(Button b, const wchar_t* label)
     renderer->Text(b.x + b.w * 0.5f, b.y + b.h * 0.5f, label, {0.94f, 0.89f, 0.73f}, 1, true, true);
 }
 
-void Display()
+void ConfigureApplicationScene()
 {
-    if (!renderer)
-        return;
-    if (screen == Screen::Main)
-    {
-        bookMenu.Draw(*renderer, width, height, mouseX, mouseY);
-    }
-    else if (chapter1 || chapter2)
-    {
-        if (chapter2)
-            chapter2->Draw(*renderer, width, height);
-        else
-            chapter1->Draw(*renderer, width, height);
-        if (screen == Screen::Inventory)
+    menuActor.SetDraw(ActorLayer::World,
+                      [](const Actor&, Renderer& r)
+                      {
+                          bookMenu.Draw(r, width, height, mouseX, mouseY);
+                      });
+    menuActor.SetUpdate(
+        [](Actor&, float dt)
         {
-            DrawInventoryPanel(*renderer,
-                               width,
-                               height,
-                               chapter2 ? chapter2->Status() : chapter1->Status(),
-                               mouseX,
-                               mouseY,
-                               inventoryView);
-        }
-        if (screen == Screen::Paused)
+            if (screen == Screen::Main)
+            {
+                bookMenu.Update(dt);
+            }
+        });
+    chapter1Actor.SetDraw(ActorLayer::World,
+                          [](const Actor&, Renderer& r)
+                          {
+                              if (chapter1)
+                              {
+                                  chapter1->Draw(r, width, height);
+                              }
+                          });
+    chapter1Actor.SetUpdate(
+        [](Actor&, float dt)
+        {
+            if (screen == Screen::Playing && chapter1)
+            {
+                chapter1->Update(dt, keys);
+            }
+        });
+    chapter2Actor.SetDraw(ActorLayer::World,
+                          [](const Actor&, Renderer& r)
+                          {
+                              if (chapter2)
+                              {
+                                  chapter2->Draw(r, width, height);
+                              }
+                          });
+    chapter2Actor.SetUpdate(
+        [](Actor&, float dt)
+        {
+            if (screen == Screen::Playing && chapter2)
+            {
+                chapter2->Update(dt, keys);
+            }
+        });
+    inventoryActor.SetDraw(ActorLayer::Overlay,
+                           [](const Actor&, Renderer& r)
+                           {
+                               DrawInventoryPanel(r,
+                                                  width,
+                                                  height,
+                                                  chapter2 ? chapter2->Status()
+                                                           : chapter1->Status(),
+                                                  mouseX,
+                                                  mouseY,
+                                                  inventoryView);
+                           });
+    pauseActor.SetDraw(
+        ActorLayer::Overlay,
+        [](const Actor&, Renderer&)
         {
             renderer->Rect(0,
                            0,
@@ -125,8 +168,22 @@ void Display()
                            height * 0.5f + 92,
                            L"메인화면으로 가면 진행이 초기화됩니다.",
                            {0.65f, 0.73f, 0.65f});
-        }
+        });
+}
+
+void Display()
+{
+    if (!renderer)
+    {
+        return;
     }
+    menuActor.SetVisible(screen == Screen::Main);
+    chapter1Actor.SetVisible(screen != Screen::Main && chapter1 && !chapter2);
+    chapter2Actor.SetVisible(screen != Screen::Main && chapter2 != nullptr);
+    inventoryActor.SetVisible(screen == Screen::Inventory && (chapter1 || chapter2));
+    pauseActor.SetVisible(screen == Screen::Paused && (chapter1 || chapter2));
+    applicationScene.Draw(*renderer, ActorLayer::World);
+    applicationScene.Draw(*renderer, ActorLayer::Overlay);
     renderer->Flush();
     glutSwapBuffers();
 }
@@ -293,14 +350,7 @@ void Tick(int)
     previous = now;
     if (!gameWindow || GetForegroundWindow() == gameWindow)
     {
-        if (screen == Screen::Main)
-        {
-            bookMenu.Update(dt);
-        }
-        if (screen == Screen::Playing && chapter1)
-            chapter1->Update(dt, keys);
-        if (screen == Screen::Playing && chapter2)
-            chapter2->Update(dt, keys);
+        applicationScene.Update(dt);
         if (screen == Screen::Playing && chapter1 && chapter1->ReadyForChapter2())
         {
             unsigned mapPieces = chapter1->Status().mapPieces;
@@ -323,6 +373,7 @@ void Tick(int)
 
 int main(int argc, char** argv)
 {
+    ConfigureApplicationScene();
     glutInit(&argc, argv);
     glutInitContextVersion(3, 3);
     glutInitContextProfile(GLUT_CORE_PROFILE);

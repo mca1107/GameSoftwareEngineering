@@ -1,0 +1,83 @@
+Actor / Scene Graph 전환 안내
+브랜치: iss01_actor_scene_render
+
+1. 기본 원칙
+화면에 배치하는 논리적인 오브젝트는 Actor 또는 Actor 파생 클래스로 만들고 SceneGraph의 노드로 등록한다.
+도형 하나하나, 글자 하나하나가 별도 Actor일 필요는 없다. 캐릭터 모델의 도형은 캐릭터 Actor,
+지형 타일은 Terrain Actor, 패널 내부 요소는 해당 UI Actor의 렌더링 구현으로 묶는다.
+Renderer는 도형·모델을 그리는 저수준 기능을 담당하고, 배치와 수명은 scene graph가 담당한다.
+
+2. 공통 구현
+FoxAndRose/Actor.h
+- 부모가 unique_ptr로 자식을 소유한다. 노드 주소는 다른 자식의 추가·삭제로 바뀌지 않는다.
+- LocalPosition(): 부모 기준 위치, WorldPosition(): 부모 위치를 누적한 위치.
+- SetWorldPosition(): 월드 좌표를 부모 기준 좌표로 변환하여 저장.
+- SetVisible / SetActive: 부모의 숨김·비활성 상태를 자식에게 전달한다.
+- SetDraw / SetShadow / SetUpdate: 오브젝트의 렌더링·그림자·갱신 동작.
+- CreateChild: 자식 생성. RemoveChild: 해당 자식 및 하위 노드 제거.
+- Reparent: 월드 위치를 유지하며 부모를 변경하고 순환 관계를 거부한다.
+- Update/Draw 콜백 도중 구조를 변경하면 예외로 차단한다.
+  생성·삭제·부모 변경은 순회 전후에 처리한다. 이벤트에서 필요한 작업은 별도로 모아 순회 후 적용한다.
+- 연결된 Actor는 복사·이동하지 않는다. ActorGroup에 넣기 위한 미연결 생성값만 이동할 수 있다.
+- ActorGroup<T>: 같은 타입의 자식들을 관리하는 그룹. 인덱스는 삭제 시 바뀔 수 있으며 영구 ID가 아니다.
+- Find(name)은 중복 이름이 있으면 첫 노드를 반환한다. 개별 오브젝트 추적에는 생성 시 받은 참조를 사용한다.
+  부모 삭제·그룹 clear·RemoveIf 이후에는 삭제된 노드의 포인터/참조를 사용하지 않는다.
+
+FoxAndRose/SceneGraph.h
+- 루트부터 Actor 갱신, 레이어별 수집과 렌더링을 수행한다.
+- Ground / Shadows / GroundEffects / World / Effects / Hud / Overlay 레이어로 순서를 구분한다.
+- scene graph의 부모 관계와 2.5D 가림 순서는 별개이다.
+  World 레이어에서 수집한 Actor를 챕터의 기존 가림 규칙으로 정렬하여 그린다.
+
+3. 적용 범위
+챕터 1
+- 건물·벽·상자·가구(Box), 식물(Plant), 크리처(Creature)는 Actor 파생 타입이다.
+- 여우·장미·말하는 크리처·물자·보관함·출발 지점은 그래프가 소유하는 Actor다.
+- 지형·그림자·목표 표시·환경 효과·HUD·페이드는 Presentation 아래의 Actor로 실행한다.
+- 기존 바닥 범위 기반 가림 정렬과 화면 밖 오브젝트 제외 로직을 유지한다.
+- 플레이어/NPC 위치 별칭은 Actor의 위치 저장소를 참조한다. 별도 위치 복사본은 두지 않는다.
+
+챕터 2
+- 적·물자·돌 투사체·타격 효과는 각각 Actor 파생 타입으로 그래프가 소유한다.
+- 벽과 식물 Actor는 맵 생성 후 한 번 생성한다. 프레임마다 배치 목록을 재생성하지 않는다.
+- 적 사망·물자 획득·투사체 및 효과 소멸은 기존 게임 규칙과 그래프 노드 제거를 연결한다.
+- 지형 및 UI도 Actor를 통해 렌더링한다.
+- 타일 맵과 길찾기/전투/퀘스트 규칙은 각 챕터에 남는다. scene graph는 게임 규칙을 대신하지 않는다.
+
+앱 화면
+- BookMenu / Chapter1 / Chapter2 / Inventory / Pause Actor가 앱 화면의 표시 및 갱신 진입점을 담당한다.
+- 챕터 Actor는 해당 챕터의 scene graph를 그리는 화면 단위 노드다.
+- UI 내부 레이아웃과 책 표지/페이지 애니메이션은 기존 구현을 재사용한다.
+
+4. 후속 오브젝트 추가 예
+Actor& object = chapter.Scene().Root().CreateChild<Actor>("NewObject", Vec2{10, 12});
+object.SetDraw(ActorLayer::World,
+    [](const Actor& self, Renderer& renderer)
+    {
+        // self.WorldPosition()을 챕터의 쿼터뷰 좌표로 투영한 뒤 모델을 그린다.
+    });
+object.SetActive(false); // 갱신 및 표시 중지
+object.SetActive(true);
+object.SetVisible(false); // 갱신을 유지하고 표시만 숨김
+
+현재 Actor 변환은 2D 평면상의 위치 상속이다. 회전/스케일 상속은 도입하지 않았다.
+기존 전투·이동·퀘스트는 원점 그룹 아래의 고정 월드 좌표계를 사용한다.
+움직이는 부모에 게임플레이 Actor를 붙이는 기능을 추가할 때는 충돌·길찾기·상호작용도
+WorldPosition / SetWorldPosition 기준으로 함께 변환해야 한다.
+UI 패널 내부 배치는 기존 화면 좌표 레이아웃에서 계산한다.
+
+5. 검증
+tests/ActorSceneTests.cpp에 다음 회귀 테스트 소스를 추가했다.
+- 부모 위치/표시/활성 상태 상속
+- 부모 변경 시 월드 위치 유지, 순환 관계 차단
+- 다수 노드 생성 및 일부 제거 후 생존 노드 주소 유지
+- 타입이 다른 노드의 그룹 삽입 거부
+- 순회 중 삭제 차단 및 순회 종료 후 삭제
+
+MSVC /Zs /Y-로 소스 구문과 타입만 검사한다. 오브젝트·실행 파일은 생성하지 않는다.
+사용자가 확인할 실행 항목:
+- 책 메뉴 → 챕터 1/2 진입과 메인화면 복귀
+- 챕터 1 건물 가림, 최초 대화/이동 안내, 물자 획득 및 지도 조사
+- 챕터 2 근접/투척, 전리품 획득, 타격 효과 소멸, 재출현
+- 인벤토리 E 조작과 일시정지
+- 회귀 테스트의 실제 실행

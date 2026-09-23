@@ -16,27 +16,64 @@ void Chapter2::Draw(Renderer& renderer, int width, int height)
     m_Width = width;
     m_Height = height;
     m_Scale = 28 * (std::max)(0.8f, (std::min)(1.4f, height / 800.0f));
-    float scale = m_Scale / 28;
+    const float scale = m_Scale / 28;
     renderer.Begin(m_Time);
-
-    struct Object
+    for (Enemy& enemy : m_Enemies)
     {
-        Vec2 position;
-        int kind;
-        int index;
-    };
+        enemy.SetVisible(enemy.hp > 0);
+    }
+    for (Loot& loot : m_Loot)
+    {
+        loot.SetVisible(!loot.taken);
+    }
+    m_Scene.Draw(renderer, ActorLayer::Ground);
+    auto objects = m_Scene.Collect(ActorLayer::World);
+    objects.erase(std::remove_if(objects.begin(),
+                                 objects.end(),
+                                 [&](const Actor* actor)
+                                 {
+                                     Vec2 p = Project(actor->WorldPosition());
+                                     float margin = (std::max)(120.0f, 110 * scale);
+                                     return p.x < -margin || p.x > width + margin ||
+                                            p.y < -margin || p.y > height + margin;
+                                 }),
+                  objects.end());
+    if (renderer.BeginShadows())
+    {
+        for (const Actor* actor : objects)
+        {
+            actor->DrawShadow(renderer);
+        }
+        renderer.EndShadows();
+    }
+    std::stable_sort(objects.begin(),
+                     objects.end(),
+                     [](const Actor* a, const Actor* b)
+                     {
+                         const Vec2 pa = a->WorldPosition(), pb = b->WorldPosition();
+                         return pa.x + pa.y < pb.x + pb.y;
+                     });
+    for (const Actor* actor : objects)
+    {
+        actor->Draw(renderer);
+    }
+    m_Scene.Draw(renderer, ActorLayer::Effects);
+    renderer.FinishWorld(m_Time);
+    m_Scene.Draw(renderer, ActorLayer::Hud);
+    renderer.Flush();
+}
 
-    std::vector<Object> objects;
+void Chapter2::DrawTerrain(Renderer& renderer)
+{
     for (int y = 0; y < Size; ++y)
     {
         for (int x = 0; x < Size; ++x)
         {
             Vec2 center{x + 0.5f, y + 0.5f};
             Vec2 screen = Project(center);
-            if (screen.x < -90 || screen.x > width + 90 || screen.y < -60 ||
-                screen.y > height + 100)
+            if (screen.x < -90 || screen.x > m_Width + 90 || screen.y < -60 ||
+                screen.y > m_Height + 100)
                 continue;
-            Tile tile = m_Map[y * Size + x];
             float shade = ((x * 31 + y * 17) % 9) * 0.009f;
             renderer.Surface(Project({static_cast<float>(x), static_cast<float>(y)}),
                              Project({x + 1.0f, static_cast<float>(y)}),
@@ -46,182 +83,245 @@ void Chapter2::Draw(Renderer& renderer, int width, int height)
                              3,
                              1,
                              1);
-            if (tile == Tile::Wall)
-                objects.push_back({center, 0, 0});
-
-            else if (tile == Tile::Ground && (x * 11 + y * 7) % 9 == 0)
-                objects.push_back({center, 5, 0});
         }
     }
-    for (size_t i = 0; i < m_Loot.size(); ++i)
-        if (!m_Loot[i].taken)
-            objects.push_back({m_Loot[i].position, 1, static_cast<int>(i)});
-    for (size_t i = 0; i < m_Enemies.size(); ++i)
-        if (m_Enemies[i].hp > 0)
-            objects.push_back({m_Enemies[i].position, 2, static_cast<int>(i)});
-    objects.push_back({m_Player, 3, 0});
-    for (size_t i = 0; i < m_Stones.size(); ++i)
-        objects.push_back({m_Stones[i].position, 6, static_cast<int>(i)});
+}
 
-    // Cull before shadow generation and sorting, with room for tall models and shadows.
-    objects.erase(std::remove_if(objects.begin(),
-                                 objects.end(),
-                                 [&](const Object& object)
-                                 {
-                                     Vec2 p = Project(object.position);
-                                     float margin = (std::max)(120.0f, 110 * scale);
-                                     return p.x < -margin || p.x > width + margin ||
-                                            p.y < -margin || p.y > height + margin;
-                                 }),
-                  objects.end());
-
-    if (renderer.BeginShadows())
+void Chapter2::DrawObject(Renderer& renderer, const Actor& actor, int kind)
+{
+    const float scale = m_Scale / 28;
+    Vec2 p = Project(actor.WorldPosition());
+    switch (kind)
     {
-        for (const Object& object : objects)
-        {
-            Vec2 p = Project(object.position);
-            if (object.kind == 0)
-                renderer.Quad({p.x - 25 * scale, p.y},
-                              {p.x + 25 * scale, p.y},
-                              {p.x + 50 * scale, p.y + 17 * scale},
-                              {p.x, p.y + 26 * scale},
-                              {1, 1, 1, 1});
-            else if (object.kind == 2 || object.kind == 3)
-                renderer.Ellipse(
-                    {p.x + 12 * scale, p.y + 5 * scale}, 20 * scale, 6 * scale, {1, 1, 1, 1});
-        }
-        renderer.EndShadows();
+    case 0:
+        renderer.DrawModel(Renderer::Model::Wall, p, scale);
+        break;
+    case 1:
+        renderer.DrawModel(Renderer::Model::Crate, p, scale);
+        renderer.Ellipse({p.x, p.y - 24 * scale}, 3, 3, {1.3f, 0.95f, 0.35f});
+        break;
+    case 2:
+    {
+        const Enemy& enemy = static_cast<const Enemy&>(actor);
+        Vec2 target = Project(m_Player);
+        renderer.AggressiveCreature(p,
+                                    scale,
+                                    enemy.upright,
+                                    enemy.walkPhase,
+                                    target.x < p.x,
+                                    (m_Player.x - enemy.LocalPosition().x) *
+                                                (m_Player.x - enemy.LocalPosition().x) +
+                                            (m_Player.y - enemy.LocalPosition().y) *
+                                                (m_Player.y - enemy.LocalPosition().y) <
+                                        81);
+        renderer.Rect(p.x - 15 * scale, p.y - 84 * scale, 30 * scale, 4, {0.1f, 0.06f, 0.05f});
+        renderer.Rect(p.x - 15 * scale,
+                      p.y - 84 * scale,
+                      30 * scale * enemy.hp / enemy.maxHp,
+                      4,
+                      {0.8f, 0.22f, 0.12f});
+        if (enemy.flash > 0)
+            renderer.Ellipse(
+                {p.x, p.y - 34 * scale}, 24 * scale, 20 * scale, {1, 0.8f, 0.5f, 0.4f});
+        break;
     }
-
-    std::stable_sort(objects.begin(),
-                     objects.end(),
-                     [](const Object& a, const Object& b)
-                     {
-                         return a.position.x + a.position.y < b.position.x + b.position.y;
-                     });
-    for (const Object& object : objects)
+    case 3:
     {
-        Vec2 p = Project(object.position);
-        const float margin = (std::max)(100.0f, 90 * scale);
-        if (p.x < -margin || p.x > width + margin || p.y < -margin || p.y > height + margin)
-            continue;
-        switch (object.kind)
+        renderer.Character(
+            p, scale * 0.76f, m_Facing, m_Moving ? 1 + static_cast<int>(m_Walk) % 7 : 0, false);
+        if (m_Invulnerable > 0)
+            renderer.Ellipse(p, 16 * scale, 6 * scale, {1, 0.3f, 0.17f, 0.4f});
+        float aim = std::atan2((m_Aim.x + m_Aim.y) * 0.5f, m_Aim.x - m_Aim.y);
+        float swing = m_Swing > 0 ? (0.5f - m_Swing / 0.25f) * SwingArc : 0.8f;
+        if (m_Swing > 0)
         {
-        case 0:
-            renderer.DrawModel(Renderer::Model::Wall, p, scale);
-            break;
-        case 1:
-            renderer.DrawModel(Renderer::Model::Crate, p, scale);
-            renderer.Ellipse({p.x, p.y - 24 * scale}, 3, 3, {1.3f, 0.95f, 0.35f});
-            break;
-        case 2:
-        {
-            const Enemy& enemy = m_Enemies[object.index];
-            Vec2 target = Project(m_Player);
-            renderer.AggressiveCreature(
-                p,
-                scale,
-                enemy.upright,
-                enemy.walkPhase,
-                target.x < p.x,
-                (m_Player.x - enemy.position.x) * (m_Player.x - enemy.position.x) +
-                        (m_Player.y - enemy.position.y) * (m_Player.y - enemy.position.y) <
-                    81);
-            renderer.Rect(p.x - 15 * scale, p.y - 84 * scale, 30 * scale, 4, {0.1f, 0.06f, 0.05f});
-            renderer.Rect(p.x - 15 * scale,
-                          p.y - 84 * scale,
-                          30 * scale * enemy.hp / enemy.maxHp,
-                          4,
-                          {0.8f, 0.22f, 0.12f});
-            if (enemy.flash > 0)
-                renderer.Ellipse(
-                    {p.x, p.y - 34 * scale}, 24 * scale, 20 * scale, {1, 0.8f, 0.5f, 0.4f});
-            break;
-        }
-        case 3:
-        {
-            renderer.Character(
-                p, scale * 0.76f, m_Facing, m_Moving ? 1 + static_cast<int>(m_Walk) % 7 : 0, false);
-            if (m_Invulnerable > 0)
-                renderer.Ellipse(p, 16 * scale, 6 * scale, {1, 0.3f, 0.17f, 0.4f});
-            float aim = std::atan2((m_Aim.x + m_Aim.y) * 0.5f, m_Aim.x - m_Aim.y);
-            float swing = m_Swing > 0 ? (0.5f - m_Swing / 0.25f) * SwingArc : 0.8f;
-            if (m_Swing > 0)
+            float elapsed = 0.25f - m_Swing;
+            for (int ghost = 4; ghost >= 1; --ghost)
             {
-                float elapsed = 0.25f - m_Swing;
-                for (int ghost = 4; ghost >= 1; --ghost)
-                {
-                    float lag = ghost * 0.018f;
-                    if (elapsed < lag)
-                        continue;
-                    renderer.DrawModel(Renderer::Model::Pipe,
-                                       {p.x + 5 * scale, p.y - 22 * scale},
-                                       scale,
-                                       aim + swing - lag / 0.25f * SwingArc,
-                                       0.24f - ghost * 0.035f);
-                }
+                float lag = ghost * 0.018f;
+                if (elapsed < lag)
+                    continue;
+                renderer.DrawModel(Renderer::Model::Pipe,
+                                   {p.x + 5 * scale, p.y - 22 * scale},
+                                   scale,
+                                   aim + swing - lag / 0.25f * SwingArc,
+                                   0.24f - ghost * 0.035f);
             }
-            renderer.DrawModel(
-                Renderer::Model::Pipe, {p.x + 5 * scale, p.y - 22 * scale}, scale, aim + swing);
-            if (m_Swing > 0)
+        }
+        renderer.DrawModel(
+            Renderer::Model::Pipe, {p.x + 5 * scale, p.y - 22 * scale}, scale, aim + swing);
+        if (m_Swing > 0)
+        {
+            for (int i = 0; i < 10; ++i)
             {
-                for (int i = 0; i < 10; ++i)
-                {
-                    float angle = aim + swing - i * 0.09f;
-                    renderer.Line({p.x + std::cos(angle) * 43 * scale,
-                                   p.y - 20 * scale + std::sin(angle) * 30 * scale},
-                                  {p.x + std::cos(angle - 0.09f) * 43 * scale,
-                                   p.y - 20 * scale + std::sin(angle - 0.09f) * 30 * scale},
-                                  2,
-                                  {0.95f, 0.9f, 0.66f, 0.6f - i * 0.05f});
-                }
+                float angle = aim + swing - i * 0.09f;
+                renderer.Line({p.x + std::cos(angle) * 43 * scale,
+                               p.y - 20 * scale + std::sin(angle) * 30 * scale},
+                              {p.x + std::cos(angle - 0.09f) * 43 * scale,
+                               p.y - 20 * scale + std::sin(angle - 0.09f) * 30 * scale},
+                              2,
+                              {0.95f, 0.9f, 0.66f, 0.6f - i * 0.05f});
             }
-            break;
         }
-        case 5:
-            renderer.DrawModel(Renderer::Model::Plant, p, scale * 0.65f);
-            break;
-        case 6:
-        {
-            float progress = 1 - m_Stones[object.index].life / 1.2f;
-            renderer.DrawModel(Renderer::Model::Stone,
-                               {p.x, p.y - 16 * scale - std::sin(progress * 3.14159f) * 18 * scale},
-                               scale);
-            break;
-        }
-        }
+        break;
     }
-    for (const Impact& impact : m_Impacts)
+    case 5:
+        renderer.DrawModel(Renderer::Model::Plant, p, scale * 0.65f);
+        break;
+    case 6:
     {
-        Vec2 p = Project(impact.position, 0.55f);
-        float progress = 1 - impact.life / 0.22f;
-        for (int ray = 0; ray < 8; ++ray)
-        {
-            float angle = ray * 0.785398f + 0.2f;
-            float radius = (5 + progress * 22) * scale;
-            renderer.Line(
-                {p.x + std::cos(angle) * radius * 0.5f, p.y + std::sin(angle) * radius * 0.5f},
-                {p.x + std::cos(angle) * radius, p.y + std::sin(angle) * radius},
-                2 * scale,
-                {1.5f, 0.95f, 0.35f, 1 - progress});
-        }
+        float progress = 1 - static_cast<const Stone&>(actor).life / 1.2f;
+        renderer.DrawModel(Renderer::Model::Stone,
+                           {p.x, p.y - 16 * scale - std::sin(progress * 3.14159f) * 18 * scale},
+                           scale);
+        break;
     }
-    renderer.FinishWorld(m_Time);
+    }
+}
+
+void Chapter2::DrawImpact(Renderer& renderer, const Impact& impact)
+{
+    const float scale = m_Scale / 28;
+    Vec2 p = Project(impact.WorldPosition(), 0.55f);
+    float progress = 1 - impact.life / 0.22f;
+    for (int ray = 0; ray < 8; ++ray)
+    {
+        float angle = ray * 0.785398f + 0.2f;
+        float radius = (5 + progress * 22) * scale;
+        renderer.Line(
+            {p.x + std::cos(angle) * radius * 0.5f, p.y + std::sin(angle) * radius * 0.5f},
+            {p.x + std::cos(angle) * radius, p.y + std::sin(angle) * radius},
+            2 * scale,
+            {1.5f, 0.95f, 0.35f, 1 - progress});
+    }
+}
+
+void Chapter2::DrawInteractionHints(Renderer& renderer)
+{
+    const float scale = m_Scale / 28;
     if (m_Stats.hp > 0)
     {
         for (const Loot& loot : m_Loot)
         {
             if (!loot.taken &&
-                std::hypot(m_Player.x - loot.position.x, m_Player.y - loot.position.y) < 1.4f &&
-                ClearLine(m_Player, loot.position))
+                std::hypot(m_Player.x - loot.LocalPosition().x,
+                           m_Player.y - loot.LocalPosition().y) < 1.4f &&
+                ClearLine(m_Player, loot.LocalPosition()))
             {
-                Vec2 p = Project(loot.position);
+                Vec2 p = Project(loot.LocalPosition());
                 DrawKeyIcon(renderer, {p.x, p.y - 48 * scale}, L"F");
             }
         }
     }
-    DrawHud(renderer);
-    renderer.Flush();
+}
+
+void Chapter2::DrawObjectShadow(Renderer& renderer, const Actor& actor, int kind)
+{
+    const float scale = m_Scale / 28;
+    Vec2 p = Project(actor.WorldPosition());
+    if (kind == 0)
+    {
+        renderer.Quad({p.x - 25 * scale, p.y},
+                      {p.x + 25 * scale, p.y},
+                      {p.x + 50 * scale, p.y + 17 * scale},
+                      {p.x, p.y + 26 * scale},
+                      {1, 1, 1, 1});
+    }
+    else if (kind == 2 || kind == 3)
+    {
+        renderer.Ellipse({p.x + 12 * scale, p.y + 5 * scale}, 20 * scale, 6 * scale, {1, 1, 1, 1});
+    }
+}
+
+void Chapter2::InitializeScene()
+{
+    m_TerrainActor.SetDraw(ActorLayer::Ground,
+                           [this](const Actor&, Renderer& r)
+                           {
+                               DrawTerrain(r);
+                           });
+    auto configure = [this](Actor& actor, int kind)
+    {
+        actor.SetDraw(ActorLayer::World,
+                      [this, kind](const Actor& self, Renderer& r)
+                      {
+                          DrawObject(r, self, kind);
+                      });
+        actor.SetShadow(
+            [this, kind](const Actor& self, Renderer& r)
+            {
+                DrawObjectShadow(r, self, kind);
+            });
+    };
+    configure(m_PlayerActor, 3);
+    m_Enemies.SetInitializer(
+        [configure](Enemy& actor)
+        {
+            configure(actor, 2);
+        });
+    m_Loot.SetInitializer(
+        [configure](Loot& actor)
+        {
+            configure(actor, 1);
+        });
+    m_Stones.SetInitializer(
+        [configure](Stone& actor)
+        {
+            configure(actor, 6);
+        });
+    m_Impacts.SetInitializer(
+        [this](Impact& actor)
+        {
+            actor.SetUpdate(
+                [](Actor& self, float dt)
+                {
+                    static_cast<Impact&>(self).life -= dt;
+                });
+            actor.SetDraw(ActorLayer::Effects,
+                          [this](const Actor& self, Renderer& r)
+                          {
+                              DrawImpact(r, static_cast<const Impact&>(self));
+                          });
+        });
+    Actor& hints = m_Scene.Root().CreateChild<Actor>("InteractionHints");
+    hints.SetDraw(ActorLayer::Hud,
+                  [this](const Actor&, Renderer& r)
+                  {
+                      DrawInteractionHints(r);
+                  });
+    Actor& hud = m_Scene.Root().CreateChild<Actor>("Hud");
+    hud.SetDraw(ActorLayer::Hud,
+                [this](const Actor&, Renderer& r)
+                {
+                    DrawHud(r);
+                });
+}
+
+void Chapter2::CreateScenery()
+{
+    for (int y = 0; y < Size; ++y)
+    {
+        for (int x = 0; x < Size; ++x)
+        {
+            int kind = m_Map[y * Size + x] == Tile::Wall ? 0 : ((x * 11 + y * 7) % 9 == 0 ? 5 : -1);
+            if (kind < 0)
+            {
+                continue;
+            }
+            Actor& actor = m_PropsActor.CreateChild<Actor>(kind == 0 ? "Wall" : "Plant",
+                                                           Vec2{x + 0.5f, y + 0.5f});
+            actor.SetDraw(ActorLayer::World,
+                          [this, kind](const Actor& self, Renderer& r)
+                          {
+                              DrawObject(r, self, kind);
+                          });
+            actor.SetShadow(
+                [this, kind](const Actor& self, Renderer& r)
+                {
+                    DrawObjectShadow(r, self, kind);
+                });
+        }
+    }
 }
 
 void Chapter2::DrawHud(Renderer& renderer)
@@ -253,7 +353,7 @@ void Chapter2::DrawHud(Renderer& renderer)
     {
         if (!loot.taken)
         {
-            Vec2 p = map(loot.position);
+            Vec2 p = map(loot.LocalPosition());
             renderer.Quad(
                 {p.x, p.y - 3}, {p.x + 3, p.y}, {p.x, p.y + 3}, {p.x - 3, p.y}, {1, 0.79f, 0.22f});
         }
@@ -262,7 +362,7 @@ void Chapter2::DrawHud(Renderer& renderer)
     {
         if (enemy.hp > 0)
         {
-            renderer.Ellipse(map(enemy.position), 2, 2, {0.85f, 0.3f, 0.22f});
+            renderer.Ellipse(map(enemy.LocalPosition()), 2, 2, {0.85f, 0.3f, 0.22f});
         }
     }
     renderer.Ellipse(map(m_Player), 3, 3, {1, 1, 1});

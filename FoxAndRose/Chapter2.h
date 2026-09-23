@@ -1,5 +1,6 @@
 #pragma once
 #include "Renderer.h"
+#include "SceneGraph.h"
 #include "RpgProgression.h"
 #include "InventoryPanel.h"
 #include <array>
@@ -10,6 +11,11 @@
 class Chapter2
 {
 public:
+    SceneGraph& Scene()
+    {
+        return m_Scene;
+    }
+
     Chapter2();
 
     void CarryStoryMap(unsigned pieces = 1u)
@@ -40,6 +46,7 @@ public:
     }
 
 private:
+    SceneGraph m_Scene;
     unsigned m_StoryMapPieces = 0;
     static constexpr int Size = 40;
     static constexpr float MeleeRange = 2.3f;
@@ -50,9 +57,15 @@ private:
         Wall
     };
 
-    struct Enemy
+    struct Enemy : Actor
     {
-        Vec2 position, home;
+        Enemy(Vec2 at, Vec2 origin, int health, int maximum, float delay, float hitFlash)
+            : Actor("Enemy", at), home(origin), hp(health), maxHp(maximum), cooldown(delay),
+              flash(hitFlash)
+        {
+        }
+
+        Vec2 home;
         int hp = 45;
         int maxHp = 45;
         float cooldown = 0;
@@ -63,39 +76,62 @@ private:
         float upright = 1;
     };
 
-    struct Loot
+    struct Loot : Actor
     {
-        Vec2 position;
+        Loot(Vec2 at, bool collected, bool healing, int ammo, int xp)
+            : Actor("Loot", at), taken(collected), medicine(healing), stones(ammo), experience(xp)
+        {
+        }
+
         bool taken = false;
         bool medicine = false;
         int stones = 3;
         int experience = 10;
     };
 
-    struct Stone
+    struct Stone : Actor
     {
-        Vec2 position, velocity;
+        Stone(Vec2 at, Vec2 speed, float duration, int power)
+            : Actor("Stone", at), velocity(speed), life(duration), damage(power)
+        {
+        }
+
+        Vec2 velocity;
         float life = 0;
         int damage = 0;
     };
 
     std::array<Tile, Size * Size> m_Map{};
     std::array<int, Size * Size> m_Distance{};
-    std::vector<Enemy> m_Enemies;
-    std::vector<Loot> m_Loot;
-    std::vector<Stone> m_Stones;
+    ActorGroup<Enemy>& m_Enemies = m_Scene.Root().CreateChild<ActorGroup<Enemy>>("Enemies");
+    ActorGroup<Loot>& m_Loot = m_Scene.Root().CreateChild<ActorGroup<Loot>>("Loot");
+    ActorGroup<Stone>& m_Stones = m_Scene.Root().CreateChild<ActorGroup<Stone>>("Stones");
 
-    struct Impact
+    struct Impact : Actor
     {
-        Vec2 position;
+        Impact(Vec2 at, float duration) : Actor("Impact", at), life(duration)
+        {
+        }
+
         float life = 0.22f;
     };
 
-    std::vector<Impact> m_Impacts;
+    ActorGroup<Impact>& m_Impacts = m_Scene.Root().CreateChild<ActorGroup<Impact>>("Impacts");
     unsigned m_Seed;
     std::mt19937 m_Random;
     RpgProgression m_Stats;
-    Vec2 m_Player{3.5f, 3.5f}, m_Camera{3.5f, 3.5f}, m_Aim{1, 0};
+    Actor& m_PlayerActor = m_Scene.Root().CreateChild<Actor>("Fox", Vec2{3.5f, 3.5f});
+    Actor& m_TerrainActor = m_Scene.Root().CreateChild<Actor>("Terrain");
+    Actor& m_PropsActor = m_Scene.Root().CreateChild<Actor>("Scenery");
+    Vec2& m_Player = m_PlayerActor.LocalPosition();
+    Vec2 m_Camera{3.5f, 3.5f}, m_Aim{1, 0};
+    void InitializeScene();
+    void CreateScenery();
+    void DrawTerrain(Renderer& renderer);
+    void DrawObject(Renderer& renderer, const Actor& actor, int kind);
+    void DrawImpact(Renderer& renderer, const Impact& impact);
+    void DrawObjectShadow(Renderer& renderer, const Actor& actor, int kind);
+    void DrawInteractionHints(Renderer& renderer);
     int m_Width = 1280, m_Height = 800, m_Facing = 0;
     int m_Ammo = 12, m_Medicine = 2, m_Scrap = 0, m_Wave = 1;
     float m_Scale = 28, m_Time = 0, m_Walk = 0, m_AttackTimer = 0;
