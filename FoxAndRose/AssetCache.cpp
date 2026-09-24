@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "AssetCache.h"
 #include <windows.h>
 #include <fstream>
@@ -40,6 +41,7 @@ bool AssetCache::Load(const wchar_t* name,
                       std::size_t expectedBytes,
                       std::vector<unsigned char>& bytes)
 {
+    ProfileScope profileScope(ProfileMetric::CacheLoad);
     bytes.clear();
     std::ifstream file(Path(name).c_str(), std::ios::binary);
     std::uint32_t header[4] = {};
@@ -47,6 +49,7 @@ bool AssetCache::Load(const wchar_t* name,
         header[1] != version || !header[2] || header[2] > MaxBytes ||
         (expectedBytes && header[2] != expectedBytes))
     {
+        Profiler::Get().Count(ProfileCounter::CacheMisses);
         return false;
     }
     bytes.resize(header[2]);
@@ -55,9 +58,12 @@ bool AssetCache::Load(const wchar_t* name,
         Checksum(bytes.data(), bytes.size()) != header[3])
     {
         bytes.clear();
+        Profiler::Get().Count(ProfileCounter::CacheMisses);
         return false;
     }
     std::wcout << L"Loaded model cache: " << name << L"\n";
+    Profiler::Get().Count(ProfileCounter::CacheHits);
+    Profiler::Get().Count(ProfileCounter::CacheReadBytes, bytes.size());
     return true;
 }
 
@@ -66,6 +72,7 @@ void AssetCache::Save(const wchar_t* name,
                       const void* data,
                       std::size_t size)
 {
+    ProfileScope profileScope(ProfileMetric::CacheSave);
     if (!size || size > MaxBytes)
     {
         return;
@@ -88,5 +95,9 @@ void AssetCache::Save(const wchar_t* name,
     {
         DeleteFileW(temporary.c_str());
         std::wcerr << L"Cache unavailable; generated model stays in memory: " << name << L"\n";
+    }
+    else
+    {
+        Profiler::Get().Count(ProfileCounter::CacheWriteBytes, size);
     }
 }

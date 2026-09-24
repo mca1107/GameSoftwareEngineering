@@ -133,6 +133,11 @@ private:
         {
         }
 
+        RenderFootprint Footprint() const override
+        {
+            return {w, d, h, true};
+        }
+
         float w, d, h;
         Color color;
         bool solid;

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "Renderer.h"
 #include <utility>
 #include <windows.h>
@@ -94,6 +95,7 @@ Renderer::Renderer(int width, int height)
 
 Renderer::~Renderer()
 {
+    glDeleteQueries(8, m_ProfileQueries);
     DeleteTargets();
     if (m_PostProgram)
         glDeleteProgram(m_PostProgram);
@@ -161,6 +163,7 @@ void Renderer::Begin(float time)
     m_UiScaleX = m_UiScaleY = 1;
     m_UiShearY = 0;
     m_Vertices.clear();
+    Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
     glBindFramebuffer(GL_FRAMEBUFFER, m_EffectsReady ? m_Targets[0] : 0);
     glViewport(0, 0, m_Width, m_Height);
     glBlendEquation(GL_FUNC_ADD);
@@ -174,6 +177,7 @@ void Renderer::Begin(float time)
 
 void Renderer::Submit(const Vertex* vertices, size_t count, GLuint texture, int textureMode)
 {
+    ProfileScope profileScope(ProfileMetric::RendererSubmit);
     if (!m_Initialized || count == 0)
         return;
     if (m_UiOrigin.x != 0 || m_UiOrigin.y != 0 || m_UiScaleX != 1 || m_UiScaleY != 1 ||
@@ -193,15 +197,18 @@ void Renderer::Submit(const Vertex* vertices, size_t count, GLuint texture, int 
     glUniform1f(glGetUniformLocation(m_Program, "u_Time"), m_Time);
     glUniform1i(m_Textured, texture ? textureMode : 0);
     glActiveTexture(GL_TEXTURE0);
+    Profiler::Get().Count(ProfileCounter::TextureBindCalls);
     glBindTexture(GL_TEXTURE_2D, texture);
     glBindVertexArray(m_VAO);
     glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
     glBufferData(GL_ARRAY_BUFFER, count * sizeof(Vertex), vertices, GL_STREAM_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(count));
+    Profiler::Get().Count(ProfileCounter::BufferUploadBytes, count * sizeof(Vertex));
+    DrawTriangles(static_cast<GLsizei>(count), false);
 }
 
 void Renderer::Flush()
 {
+    Profiler::Get().Count(ProfileCounter::FlushCalls);
     Submit(m_Vertices.data(), m_Vertices.size(), 0);
     m_Vertices.clear();
 }
@@ -267,6 +274,7 @@ void Renderer::DrawSolidRect(
 
 Renderer::TextImage Renderer::MakeText(const std::wstring& text)
 {
+    ProfileScope profileScope(ProfileMetric::RendererTextRasterize);
     TextImage result;
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc)
@@ -346,8 +354,11 @@ Renderer::TextImage Renderer::MakeText(const std::wstring& text)
             result.height = croppedHeight;
         }
         glGenTextures(1, &result.texture);
+        Profiler::Get().Count(ProfileCounter::TextureBindCalls);
         glBindTexture(GL_TEXTURE_2D, result.texture);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        Profiler::Get().Count(ProfileCounter::TextureUploadBytes,
+                              static_cast<std::uint64_t>(result.width) * result.height);
         glTexImage2D(GL_TEXTURE_2D,
                      0,
                      GL_R8,
@@ -392,6 +403,8 @@ void Renderer::Text(float x,
         return;
     Flush();
     auto found = m_Text.find(text);
+    Profiler::Get().Count(found == m_Text.end() ? ProfileCounter::TextCacheMisses
+                                                : ProfileCounter::TextCacheHits);
     if (found == m_Text.end())
     {
         // Bound cache size even if callers later add changing text such as a timer.
@@ -426,6 +439,7 @@ void Renderer::Text(float x,
 
 std::vector<std::wstring> Renderer::WrapText(const std::wstring& text, float width, float scale)
 {
+    ProfileScope profileScope(ProfileMetric::RendererTextWrap);
     // Measure using the same font as MakeText; cache layouts across frames.
     static std::map<std::pair<std::wstring, int>, std::vector<std::wstring>> layouts;
     int pixels = (std::max)(1, static_cast<int>(width / (std::max)(0.01f, scale)) - 4);
@@ -504,4 +518,63 @@ std::vector<std::wstring> Renderer::WrapText(const std::wstring& text, float wid
     }
     layouts.emplace(key, rows);
     return rows;
+}
+
+void Renderer::DrawTriangles(GLsizei count, bool postProcess)
+{
+    glDrawArrays(GL_TRIANGLES, 0, count);
+    Profiler::Get().Count(ProfileCounter::DrawCalls);
+    Profiler::Get().Count(postProcess ? ProfileCounter::PostProcessDrawCalls
+                                      : ProfileCounter::GeometryDrawCalls);
+    Profiler::Get().Count(ProfileCounter::SubmittedVertices, static_cast<std::uint64_t>(count));
+}
+
+void Renderer::BeginProfileFrame()
+{
+    if (!Profiler::Get().Enabled())
+    {
+        return;
+    }
+    if (!m_ProfileQueries[0])
+    {
+        glGenQueries(8, m_ProfileQueries);
+    }
+    // Poll availability only. Never wait for the GPU or reuse an unresolved query.
+    for (int i = 0; i < 8; ++i)
+    {
+        if (!m_ProfilePending[i])
+        {
+            continue;
+        }
+        GLint available = GL_FALSE;
+        glGetQueryObjectiv(m_ProfileQueries[i], GL_QUERY_RESULT_AVAILABLE, &available);
+        if (available)
+        {
+            GLuint64 nanoseconds = 0;
+            glGetQueryObjectui64v(m_ProfileQueries[i], GL_QUERY_RESULT, &nanoseconds);
+            Profiler::Get().GpuResult(m_ProfileFrameIds[i], nanoseconds / 1000000.0);
+            m_ProfilePending[i] = false;
+        }
+    }
+    for (int i = 0; i < 8; ++i)
+    {
+        if (!m_ProfilePending[i] && m_ProfileQueries[i])
+        {
+            m_ProfileActive = i;
+            m_ProfileFrameIds[i] = Profiler::Get().FrameId();
+            glBeginQuery(GL_TIME_ELAPSED, m_ProfileQueries[i]);
+            return;
+        }
+    }
+    Profiler::Get().Count(ProfileCounter::GpuQuerySkipped);
+}
+
+void Renderer::EndProfileFrame()
+{
+    if (m_ProfileActive >= 0)
+    {
+        glEndQuery(GL_TIME_ELAPSED);
+        m_ProfilePending[m_ProfileActive] = true;
+        m_ProfileActive = -1;
+    }
 }

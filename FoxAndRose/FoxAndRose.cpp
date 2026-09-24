@@ -8,6 +8,7 @@ This program is distributed in the hope that it will be useful,
 but WITHOUT ANY WARRANTY.
 */
 #include "stdafx.h"
+#include "Profiler.h"
 #include "Renderer.h"
 #include "BookMenu.h"
 #include "Chapter1.h"
@@ -177,6 +178,13 @@ void Display()
     {
         return;
     }
+    const char* screenName = screen == Screen::Main      ? "main"
+                             : screen == Screen::Playing ? "playing"
+                             : screen == Screen::Paused  ? "paused"
+                                                         : "inventory";
+    Profiler::Get().BeginFrame(
+        screenName, screen == Screen::Main ? 0 : (chapter2 ? 2 : 1), width, height);
+    renderer->BeginProfileFrame();
     menuActor.SetVisible(screen == Screen::Main);
     chapter1Actor.SetVisible(screen != Screen::Main && chapter1 && !chapter2);
     chapter2Actor.SetVisible(screen != Screen::Main && chapter2 != nullptr);
@@ -185,7 +193,12 @@ void Display()
     applicationScene.Draw(*renderer, ActorLayer::World);
     applicationScene.Draw(*renderer, ActorLayer::Overlay);
     renderer->Flush();
-    glutSwapBuffers();
+    renderer->EndProfileFrame();
+    {
+        ProfileScope present(ProfileMetric::FramePresent);
+        glutSwapBuffers();
+    }
+    Profiler::Get().EndFrame();
 }
 
 void Resize(int w, int h)
@@ -343,6 +356,7 @@ void MouseMove(int x, int y)
 
 void Tick(int)
 {
+    ProfileScope profileScope(ProfileMetric::AppUpdate);
     if (!renderer)
         return;
     auto now = std::chrono::steady_clock::now();
@@ -426,5 +440,6 @@ int main(int argc, char** argv)
     previous = std::chrono::steady_clock::now();
     glutTimerFunc(16, Tick, 0);
     glutMainLoop();
+    Profiler::Get().Shutdown();
     return 0;
 }

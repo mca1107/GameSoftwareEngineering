@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <cstdint>
 #include <vector>
 #include <map>
 #include "Dependencies/glew.h"
@@ -11,6 +12,29 @@ struct Vec2
     Vec2(float px = 0, float py = 0) : x(px), y(py)
     {
     }
+};
+
+class SceneGraph;
+
+// World units and viewport parameters; height is independent of groundScale.
+struct RenderView
+{
+    Vec2 camera;
+    int width, height;
+    float scale;
+    float groundScale = 1;
+};
+
+struct RenderFootprint
+{
+    float w = 0, d = 0, h = 0;
+    bool occluder = false;
+};
+
+enum class SceneOrdering
+{
+    Footprint,
+    Depth
 };
 
 // Shared diamond projection for chapter minimaps, including future chapters.
@@ -43,8 +67,12 @@ public:
         return m_Initialized;
     }
 
+    static Vec2 ProjectWorld(const RenderView& view, Vec2 position, float height = 0);
+    void DrawScene(SceneGraph& scene, const RenderView& view, float time, SceneOrdering ordering);
     void Resize(int width, int height);
     void Begin(float time = 0);
+    void BeginProfileFrame();
+    void EndProfileFrame();
     enum class Model
     {
         Wall,
@@ -87,6 +115,12 @@ public:
     void DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a);
 
 private:
+    void DrawTriangles(GLsizei count, bool postProcess);
+    GLuint m_ProfileQueries[8] = {};
+    bool m_ProfilePending[8] = {};
+    std::uint64_t m_ProfileFrameIds[8] = {};
+    int m_ProfileActive = -1;
+
     struct Vertex
     {
         float x, y, u, v, r, g, b, a;

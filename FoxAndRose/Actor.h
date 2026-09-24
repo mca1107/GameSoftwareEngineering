@@ -1,5 +1,6 @@
 #pragma once
 #include "Renderer.h"
+#include "Profiler.h"
 #include <algorithm>
 #include <functional>
 #include <memory>
@@ -33,6 +34,13 @@ public:
     }
 
     virtual ~Actor() = default;
+
+    // Derived models expose geometry; Renderer decides visibility and draw order.
+    virtual RenderFootprint Footprint() const
+    {
+        return {};
+    }
+
     Actor(const Actor&) = delete;
     Actor& operator=(const Actor&) = delete;
     Actor& operator=(Actor&&) = delete;
@@ -136,12 +144,14 @@ public:
         TraversalScope traversal(*this);
         if (IsVisible() && m_Draw)
         {
+            Profiler::Get().Count(ProfileCounter::ActorDrawCalls);
             m_Draw(*this, renderer);
         }
     }
 
     void Update(float dt)
     {
+        Profiler::Get().Count(ProfileCounter::ActorUpdateVisits);
         TraversalScope traversal(*this);
         if (!IsActive())
         {
@@ -159,6 +169,7 @@ public:
 
     void Collect(ActorLayer layer, std::vector<Actor*>& result)
     {
+        Profiler::Get().Count(ProfileCounter::ActorCollectVisits);
         if (!IsVisible())
         {
             return;

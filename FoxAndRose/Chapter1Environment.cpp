@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "Chapter1.h"
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,7 @@ void Chapter1::BuildEnclosures()
 
 void Chapter1::UpdateCreatures(float dt)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1AI);
     bool visible = (m_Player.x > 14 && m_Player.x < 17 && m_Player.y > 1 && m_Player.y < 8) ||
                    (m_Player.x > 17 && m_Player.x < 24 && m_Player.y >= 8 && m_Player.y < 12);
     // Both warehouse entrances and its interior cover every possible approach.

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "Renderer.h"
 #include "AssetCache.h"
 #include <cmath>
@@ -7,6 +8,7 @@
 
 void Renderer::CreateModels()
 {
+    ProfileScope profileScope(ProfileMetric::RendererModels);
     constexpr unsigned ModelVersion = 6;
     // Cache local vertices, so primitive tessellation happens only on a cache miss.
     for (int index = 0; index < static_cast<int>(Model::Count); ++index)
@@ -244,6 +246,7 @@ void Renderer::CreateModels()
 
 void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, float opacity)
 {
+    ProfileScope profileScope(ProfileMetric::RendererModelDraw);
     int index = static_cast<int>(model);
     if (index < 0 || index >= static_cast<int>(Model::Count))
         return;

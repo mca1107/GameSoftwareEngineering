@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "Chapter2.h"
 #include <algorithm>
 #include <cmath>
@@ -31,6 +32,7 @@ Chapter2::Chapter2() : m_Seed(std::random_device{}()), m_Random(m_Seed)
 
 void Chapter2::BuildDistances(int start)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter2Pathfinding);
     m_Distance.fill(-1);
     if (start < 0 || start >= Size * Size || m_Map[start] == Tile::Wall)
     {
@@ -63,6 +65,7 @@ void Chapter2::BuildDistances(int start)
 
 void Chapter2::GenerateMap()
 {
+    ProfileScope profileScope(ProfileMetric::Chapter2Generation);
     m_Map.fill(Tile::Ground);
     for (int y = 0; y < Size; ++y)
     {
@@ -162,6 +165,7 @@ void Chapter2::SpawnWave()
 
 bool Chapter2::Blocked(Vec2 p, float radius) const
 {
+    ProfileScope profileScope(ProfileMetric::Chapter2Collision);
     if (p.x < 1 + radius || p.y < 1 + radius || p.x > Size - 1 - radius || p.y > Size - 1 - radius)
     {
         return true;
@@ -183,6 +187,7 @@ bool Chapter2::Blocked(Vec2 p, float radius) const
 
 bool Chapter2::ClearLine(Vec2 from, Vec2 to, float radius) const
 {
+    ProfileScope profileScope(ProfileMetric::Chapter2LineOfSight);
     if (Blocked(from, radius) || Blocked(to, radius))
     {
         return false;
@@ -407,6 +412,7 @@ void Chapter2::Respawn()
 
 void Chapter2::Update(float dt, const bool* keys)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter2Update);
     if (!m_Scene.Root().IsActive())
     {
         return;
@@ -450,73 +456,77 @@ void Chapter2::Update(float dt, const bool* keys)
             return impact.life <= 0;
         });
     int alive = 0;
-    for (Enemy& enemy : m_Enemies)
     {
-        if (!enemy.IsActive() || enemy.hp <= 0)
-            continue;
-        ++alive;
-        enemy.cooldown = (std::max)(0.0f, enemy.cooldown - dt);
-        enemy.flash = (std::max)(0.0f, enemy.flash - dt);
-        const bool aggressive = Distance(m_Player, enemy.LocalPosition()) < 9;
-        enemy.upright = aggressive ? (std::max)(0.0f, enemy.upright - dt * 4)
-                                   : (std::min)(1.0f, enemy.upright + dt * 2);
-        if (enemy.stagger > 0)
+        ProfileScope ai(ProfileMetric::Chapter2AI);
+        for (Enemy& enemy : m_Enemies)
         {
-            Move(enemy.LocalPosition(), {enemy.knockback.x * dt, enemy.knockback.y * dt});
-            float decay = std::exp(-10 * dt);
-            enemy.knockback.x *= decay;
-            enemy.knockback.y *= decay;
-            enemy.stagger = (std::max)(0.0f, enemy.stagger - dt);
-            continue;
-        }
-        float distance = Distance(m_Player, enemy.LocalPosition());
-        if (distance < 9 && distance > 0.65f)
-        {
-            Vec2 goal = m_Player;
-            if (!ClearLine(enemy.LocalPosition(), m_Player, 0.28f))
+            if (!enemy.IsActive() || enemy.hp <= 0)
+                continue;
+            ++alive;
+            enemy.cooldown = (std::max)(0.0f, enemy.cooldown - dt);
+            enemy.flash = (std::max)(0.0f, enemy.flash - dt);
+            const bool aggressive = Distance(m_Player, enemy.LocalPosition()) < 9;
+            enemy.upright = aggressive ? (std::max)(0.0f, enemy.upright - dt * 4)
+                                       : (std::min)(1.0f, enemy.upright + dt * 2);
+            if (enemy.stagger > 0)
             {
-                int cell = static_cast<int>(enemy.LocalPosition().y) * Size +
-                           static_cast<int>(enemy.LocalPosition().x);
-                int best = cell;
-                for (int next : {cell - 1, cell + 1, cell - Size, cell + Size})
-                {
-                    if (next >= 0 && next < Size * Size && m_Distance[next] >= 0 &&
-                        (m_Distance[best] < 0 || m_Distance[next] < m_Distance[best]))
-                        best = next;
-                }
-                goal = {best % Size + 0.5f, best / Size + 0.5f};
-                if (!ClearLine(enemy.LocalPosition(), goal, 0.28f))
-                {
-                    // Reach this cell's center before taking a narrow right-angle turn.
-                    goal = {cell % Size + 0.5f, cell / Size + 0.5f};
-                }
+                Move(enemy.LocalPosition(), {enemy.knockback.x * dt, enemy.knockback.y * dt});
+                float decay = std::exp(-10 * dt);
+                enemy.knockback.x *= decay;
+                enemy.knockback.y *= decay;
+                enemy.stagger = (std::max)(0.0f, enemy.stagger - dt);
+                continue;
             }
-            Vec2 direction = Direction(enemy.LocalPosition(), goal);
-            Vec2 previousPosition = enemy.LocalPosition();
-            Move(enemy.LocalPosition(), {direction.x * dt * 1.5f, direction.y * dt * 1.5f});
-            enemy.walkPhase += Distance(previousPosition, enemy.LocalPosition()) * 7;
-        }
-        if (!aggressive)
-        {
-            Vec2 goal{enemy.home.x + std::cos(m_Time * 0.35f + enemy.home.x) * 0.8f,
-                      enemy.home.y + std::sin(m_Time * 0.29f + enemy.home.y) * 0.8f};
-            if (Distance(enemy.LocalPosition(), goal) > 0.08f)
+            float distance = Distance(m_Player, enemy.LocalPosition());
+            if (distance < 9 && distance > 0.65f)
             {
+                Vec2 goal = m_Player;
+                if (!ClearLine(enemy.LocalPosition(), m_Player, 0.28f))
+                {
+                    int cell = static_cast<int>(enemy.LocalPosition().y) * Size +
+                               static_cast<int>(enemy.LocalPosition().x);
+                    int best = cell;
+                    for (int next : {cell - 1, cell + 1, cell - Size, cell + Size})
+                    {
+                        if (next >= 0 && next < Size * Size && m_Distance[next] >= 0 &&
+                            (m_Distance[best] < 0 || m_Distance[next] < m_Distance[best]))
+                            best = next;
+                    }
+                    goal = {best % Size + 0.5f, best / Size + 0.5f};
+                    if (!ClearLine(enemy.LocalPosition(), goal, 0.28f))
+                    {
+                        // Reach this cell's center before taking a narrow right-angle turn.
+                        goal = {cell % Size + 0.5f, cell / Size + 0.5f};
+                    }
+                }
                 Vec2 direction = Direction(enemy.LocalPosition(), goal);
                 Vec2 previousPosition = enemy.LocalPosition();
-                Move(enemy.LocalPosition(), {direction.x * dt * 0.45f, direction.y * dt * 0.45f});
+                Move(enemy.LocalPosition(), {direction.x * dt * 1.5f, direction.y * dt * 1.5f});
                 enemy.walkPhase += Distance(previousPosition, enemy.LocalPosition()) * 7;
             }
-        }
-        if (Distance(enemy.LocalPosition(), m_Player) < 0.9f && enemy.cooldown <= 0 &&
-            m_Invulnerable <= 0 && ClearLine(enemy.LocalPosition(), m_Player))
-        {
-            int damage = (std::max)(1, 12 + (std::min)(m_Wave - 1, 10) - m_Stats.defense);
-            m_Stats.hp = (std::max)(0, m_Stats.hp - damage);
-            enemy.cooldown = 1.2f;
-            m_Invulnerable = 0.65f;
-            if (!m_Stats.hp)
-                break;
+            if (!aggressive)
+            {
+                Vec2 goal{enemy.home.x + std::cos(m_Time * 0.35f + enemy.home.x) * 0.8f,
+                          enemy.home.y + std::sin(m_Time * 0.29f + enemy.home.y) * 0.8f};
+                if (Distance(enemy.LocalPosition(), goal) > 0.08f)
+                {
+                    Vec2 direction = Direction(enemy.LocalPosition(), goal);
+                    Vec2 previousPosition = enemy.LocalPosition();
+                    Move(enemy.LocalPosition(),
+                         {direction.x * dt * 0.45f, direction.y * dt * 0.45f});
+                    enemy.walkPhase += Distance(previousPosition, enemy.LocalPosition()) * 7;
+                }
+            }
+            if (Distance(enemy.LocalPosition(), m_Player) < 0.9f && enemy.cooldown <= 0 &&
+                m_Invulnerable <= 0 && ClearLine(enemy.LocalPosition(), m_Player))
+            {
+                int damage = (std::max)(1, 12 + (std::min)(m_Wave - 1, 10) - m_Stats.defense);
+                m_Stats.hp = (std::max)(0, m_Stats.hp - damage);
+                enemy.cooldown = 1.2f;
+                m_Invulnerable = 0.65f;
+                if (!m_Stats.hp)
+                    break;
+            }
         }
     }
     if (!m_Stats.hp)
@@ -525,38 +535,41 @@ void Chapter2::Update(float dt, const bool* keys)
         return;
     }
 
-    for (Stone& stone : m_Stones)
     {
-        if (!stone.IsActive())
+        ProfileScope projectiles(ProfileMetric::Chapter2Projectiles);
+        for (Stone& stone : m_Stones)
         {
-            continue;
-        }
-        if (stone.life <= 0)
-            continue;
-        float travelTime = (std::min)(dt, stone.life);
-        int steps = (std::max)(1, static_cast<int>(std::ceil(9 * travelTime / 0.08f)));
-        for (int i = 0; i < steps && stone.life > 0; ++i)
-        {
-            Vec2 previous = stone.LocalPosition();
-            stone.LocalPosition().x += stone.velocity.x * travelTime / steps;
-            stone.LocalPosition().y += stone.velocity.y * travelTime / steps;
-            if (!ClearLine(previous, stone.LocalPosition(), 0.08f))
+            if (!stone.IsActive())
             {
-                stone.life = 0;
-                break;
+                continue;
             }
-            for (Enemy& enemy : m_Enemies)
+            if (stone.life <= 0)
+                continue;
+            float travelTime = (std::min)(dt, stone.life);
+            int steps = (std::max)(1, static_cast<int>(std::ceil(9 * travelTime / 0.08f)));
+            for (int i = 0; i < steps && stone.life > 0; ++i)
             {
-                if (enemy.IsActive() && enemy.hp > 0 &&
-                    Distance(enemy.LocalPosition(), stone.LocalPosition()) < 0.45f)
+                Vec2 previous = stone.LocalPosition();
+                stone.LocalPosition().x += stone.velocity.x * travelTime / steps;
+                stone.LocalPosition().y += stone.velocity.y * travelTime / steps;
+                if (!ClearLine(previous, stone.LocalPosition(), 0.08f))
                 {
-                    Hit(enemy, stone.damage, Direction({}, stone.velocity));
                     stone.life = 0;
                     break;
                 }
+                for (Enemy& enemy : m_Enemies)
+                {
+                    if (enemy.IsActive() && enemy.hp > 0 &&
+                        Distance(enemy.LocalPosition(), stone.LocalPosition()) < 0.45f)
+                    {
+                        Hit(enemy, stone.damage, Direction({}, stone.velocity));
+                        stone.life = 0;
+                        break;
+                    }
+                }
             }
+            stone.life = (std::max)(0.0f, stone.life - travelTime);
         }
-        stone.life = (std::max)(0.0f, stone.life - travelTime);
     }
     m_Stones.RemoveIf(
         [](const Stone& stone)

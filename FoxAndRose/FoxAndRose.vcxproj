@@ -166,6 +166,7 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="Profiler.h" />
     <ClInclude Include="Actor.h" />
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="Renderer.h" />
@@ -181,6 +182,8 @@
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Profiler.cpp" />
+    <ClCompile Include="RendererScene.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="BookMenu.cpp" />
     <ClCompile Include="Chapter2.cpp" />

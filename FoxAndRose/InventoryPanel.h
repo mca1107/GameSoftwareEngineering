@@ -1,4 +1,5 @@
 #pragma once
+#include "Profiler.h"
 #include "Renderer.h"
 #include "RpgProgression.h"
 #include "StoryMapPanel.h"
@@ -39,6 +40,7 @@ inline void DrawInventoryPanel(Renderer& r,
                                const InventoryViewState& view,
                                const InventoryTheme& theme = InventoryTheme())
 {
+    ProfileScope profileScope(ProfileMetric::InventoryRender);
     float w = (std::min)(900.0f, width - 48.0f), h = (std::min)(610.0f, height - 48.0f);
     float left = (width - w) * 0.5f, top = (height - h) * 0.5f;
     r.Rect(

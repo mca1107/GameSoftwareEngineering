@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "Renderer.h"
 #include "AssetCache.h"
 #include <algorithm>
@@ -7,6 +8,7 @@
 
 void Renderer::DeleteTargets()
 {
+    Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(4, m_Targets);
     glDeleteTextures(4, m_Images);
@@ -20,13 +22,17 @@ void Renderer::DeleteTargets()
 
 void Renderer::CreateTargets()
 {
+    ProfileScope profileScope(ProfileMetric::RendererTargets);
     DeleteTargets();
     if (!m_PostProgram)
         return;
+    Profiler::Get().Count(ProfileCounter::RenderTargetAllocationBytes,
+                          static_cast<std::uint64_t>(m_Width) * m_Height * 8 * 4);
     glGenFramebuffers(4, m_Targets);
     glGenTextures(4, m_Images);
     for (int i = 0; i < 4; ++i)
     {
+        Profiler::Get().Count(ProfileCounter::TextureBindCalls);
         glBindTexture(GL_TEXTURE_2D, m_Images[i]);
         glTexImage2D(
             GL_TEXTURE_2D, 0, GL_RGBA16F, m_Width, m_Height, 0, GL_RGBA, GL_FLOAT, nullptr);
@@ -34,6 +40,7 @@ void Renderer::CreateTargets()
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
         glBindFramebuffer(GL_FRAMEBUFFER, m_Targets[i]);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_Images[i], 0);
         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
@@ -43,26 +50,31 @@ void Renderer::CreateTargets()
             return;
         }
     }
+    Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     m_EffectsReady = true;
 }
 
 void Renderer::PostPass(GLuint target, GLuint source, int mode, float dx, float dy, float time)
 {
+    ProfileScope profileScope(ProfileMetric::RendererPostProcess);
+    Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
     glBindFramebuffer(GL_FRAMEBUFFER, target);
     glViewport(0, 0, m_Width, m_Height);
     glUseProgram(m_PostProgram);
     glBindVertexArray(m_VAO);
     glActiveTexture(GL_TEXTURE0);
+    Profiler::Get().Count(ProfileCounter::TextureBindCalls);
     glBindTexture(GL_TEXTURE_2D, source);
     glActiveTexture(GL_TEXTURE1);
+    Profiler::Get().Count(ProfileCounter::TextureBindCalls);
     glBindTexture(GL_TEXTURE_2D, mode == 3 ? m_Images[3] : 0);
     glUniform1i(glGetUniformLocation(m_PostProgram, "u_Source"), 0);
     glUniform1i(glGetUniformLocation(m_PostProgram, "u_Bloom"), 1);
     glUniform1i(glGetUniformLocation(m_PostProgram, "u_Mode"), mode);
     glUniform2f(glGetUniformLocation(m_PostProgram, "u_Direction"), dx, dy);
     glUniform1f(glGetUniformLocation(m_PostProgram, "u_Time"), time);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    DrawTriangles(3, true);
     glActiveTexture(GL_TEXTURE0);
 }
 
@@ -71,6 +83,7 @@ bool Renderer::BeginShadows()
     Flush();
     if (!m_EffectsReady)
         return false;
+    Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
     glBindFramebuffer(GL_FRAMEBUFFER, m_Targets[1]);
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -104,6 +117,7 @@ void Renderer::FinishWorld(float time)
         PostPass(m_Targets[3], m_Images[2], 0, 0, 3.0f / m_Height);
         PostPass(0, m_Images[0], 3, 0, 0, time);
     }
+    Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -123,6 +137,7 @@ void Renderer::Surface(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color t, int material, fl
 
 void Renderer::CreateCharacterAtlas()
 {
+    ProfileScope profileScope(ProfileMetric::RendererAtlas);
     // Bake a reusable RGBA sprite sheet once: 8 frames x 4 directions x 2 outfits.
     // This remains replaceable by authored art without changing the animation state machine.
     const int oldWidth = m_Width, oldHeight = m_Height;
@@ -132,7 +147,9 @@ void Renderer::CreateCharacterAtlas()
     std::vector<unsigned char> cachedPixels;
     if (AssetCache::Load(L"fox-atlas.bin", CharacterVersion, 512 * 768 * 4, cachedPixels))
     {
+        Profiler::Get().Count(ProfileCounter::TextureUploadBytes, cachedPixels.size());
         glGenTextures(1, &m_CharacterAtlas);
+        Profiler::Get().Count(ProfileCounter::TextureBindCalls);
         glBindTexture(GL_TEXTURE_2D, m_CharacterAtlas);
         glTexImage2D(GL_TEXTURE_2D,
                      0,
@@ -155,6 +172,7 @@ void Renderer::CreateCharacterAtlas()
     GLuint fbo = 0;
     glGenFramebuffers(1, &fbo);
     glGenTextures(1, &m_CharacterAtlas);
+    Profiler::Get().Count(ProfileCounter::TextureBindCalls);
     glBindTexture(GL_TEXTURE_2D, m_CharacterAtlas);
     glTexImage2D(
         GL_TEXTURE_2D, 0, GL_RGBA8, m_Width, m_Height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -162,6 +180,7 @@ void Renderer::CreateCharacterAtlas()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(
         GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_CharacterAtlas, 0);
@@ -478,6 +497,7 @@ void Renderer::CreateCharacterAtlas()
         std::cerr << "Character sprite atlas allocation failed.\n";
         m_Initialized = false;
     }
+    Profiler::Get().Count(ProfileCounter::FramebufferBindCalls);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(1, &fbo);
     m_Width = oldWidth;
@@ -490,6 +510,7 @@ void Renderer::CreateCharacterAtlas()
 void Renderer::Character(
     Vec2 feet, float scale, int direction, int frame, bool caretaker, Color tint)
 {
+    ProfileScope profileScope(ProfileMetric::RendererCharacterDraw);
     Flush();
     direction = (std::max)(0, (std::min)(3, direction));
     frame = (std::max)(0, (std::min)(7, frame));

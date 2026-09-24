@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "GuideIcons.h"
 #include "Chapter2.h"
 #include <algorithm>
@@ -6,18 +7,15 @@
 
 Vec2 Chapter2::Project(Vec2 position, float height) const
 {
-    float x = position.x - m_Camera.x, y = position.y - m_Camera.y;
-    return {m_Width * 0.5f + (x - y) * m_Scale,
-            m_Height * 0.53f + (x + y) * m_Scale * 0.5f - height * m_Scale};
+    return Renderer::ProjectWorld({m_Camera, m_Width, m_Height, m_Scale}, position, height);
 }
 
 void Chapter2::Draw(Renderer& renderer, int width, int height)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter2Render);
     m_Width = width;
     m_Height = height;
     m_Scale = 28 * (std::max)(0.8f, (std::min)(1.4f, height / 800.0f));
-    const float scale = m_Scale / 28;
-    renderer.Begin(m_Time);
     for (Enemy& enemy : m_Enemies)
     {
         enemy.SetVisible(enemy.hp > 0);
@@ -26,45 +24,12 @@ void Chapter2::Draw(Renderer& renderer, int width, int height)
     {
         loot.SetVisible(!loot.taken);
     }
-    m_Scene.Draw(renderer, ActorLayer::Ground);
-    auto objects = m_Scene.Collect(ActorLayer::World);
-    objects.erase(std::remove_if(objects.begin(),
-                                 objects.end(),
-                                 [&](const Actor* actor)
-                                 {
-                                     Vec2 p = Project(actor->WorldPosition());
-                                     float margin = (std::max)(120.0f, 110 * scale);
-                                     return p.x < -margin || p.x > width + margin ||
-                                            p.y < -margin || p.y > height + margin;
-                                 }),
-                  objects.end());
-    if (renderer.BeginShadows())
-    {
-        for (const Actor* actor : objects)
-        {
-            actor->DrawShadow(renderer);
-        }
-        renderer.EndShadows();
-    }
-    std::stable_sort(objects.begin(),
-                     objects.end(),
-                     [](const Actor* a, const Actor* b)
-                     {
-                         const Vec2 pa = a->WorldPosition(), pb = b->WorldPosition();
-                         return pa.x + pa.y < pb.x + pb.y;
-                     });
-    for (const Actor* actor : objects)
-    {
-        actor->Draw(renderer);
-    }
-    m_Scene.Draw(renderer, ActorLayer::Effects);
-    renderer.FinishWorld(m_Time);
-    m_Scene.Draw(renderer, ActorLayer::Hud);
-    renderer.Flush();
+    renderer.DrawScene(m_Scene, {m_Camera, width, height, m_Scale}, m_Time, SceneOrdering::Depth);
 }
 
 void Chapter2::DrawTerrain(Renderer& renderer)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter2Terrain);
     for (int y = 0; y < Size; ++y)
     {
         for (int x = 0; x < Size; ++x)
@@ -326,6 +291,7 @@ void Chapter2::CreateScenery()
 
 void Chapter2::DrawHud(Renderer& renderer)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter2UI);
     renderer.Rect(m_Width - 346.0f, 16, 330, 58, {0.025f, 0.055f, 0.04f, 0.95f});
     renderer.Text(m_Width - 334.0f,
                   21,

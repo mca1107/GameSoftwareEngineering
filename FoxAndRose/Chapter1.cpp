@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "GuideIcons.h"
 #include "Chapter1.h"
 #include <algorithm>
@@ -222,6 +223,7 @@ Chapter1::Chapter1()
 
 bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1Collision);
     if (p.x < 1 || p.y < 1 || p.x > 41 || p.y > 39)
         return true;
     if (!enclosedActor && ReturnBlocked(p))
@@ -257,6 +259,7 @@ bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
 
 bool Chapter1::ClearLine(Vec2 from, Vec2 to) const
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1LineOfSight);
     // Exact segment/AABB slab intersection prevents interaction through even thin walls.
     for (const Box& box : m_Boxes)
     {
@@ -307,6 +310,7 @@ void Chapter1::Notify(const std::wstring& message)
 
 void Chapter1::Update(float dt, const bool* keys)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1Update);
     if (!m_Scene.Root().IsActive())
     {
         return;
@@ -393,10 +397,7 @@ void Chapter1::Update(float dt, const bool* keys)
 
 Vec2 Chapter1::Project(float x, float y, float z) const
 {
-    x = (x - m_Camera.x) * GroundScale;
-    y = (y - m_Camera.y) * GroundScale;
-    return {m_Width * 0.5f + (x - y) * m_Scale,
-            m_Height * 0.53f + (x + y) * m_Scale * 0.5f - z * m_Scale};
+    return Renderer::ProjectWorld({m_Camera, m_Width, m_Height, m_Scale, GroundScale}, {x, y}, z);
 }
 
 void Chapter1::Ground(Renderer& r, float x, float y, float w, float d, Color c)
@@ -720,186 +721,13 @@ void Chapter1::Person(Renderer& r, Vec2 position, bool player)
 
 void Chapter1::Draw(Renderer& r, int width, int height)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1Render);
     m_Width = width;
     m_Height = height;
     m_Scale = 30 * (std::min)(1.35f, (std::max)(0.75f, height / 800.0f));
-    r.Begin(m_Time);
     m_SpeakerActor.SetVisible(m_SpeakerSpawned);
-    m_Scene.Draw(r, ActorLayer::Ground);
-    m_Scene.Draw(r, ActorLayer::Shadows);
-    m_Scene.Draw(r, ActorLayer::GroundEffects);
-
-    struct Item
-    {
-        float depth;
-        Actor* actor;
-    };
-
-    std::vector<Item> items;
-    for (Actor* actor : m_Scene.Collect(ActorLayer::World))
-    {
-        Vec2 p = actor->WorldPosition();
-        const Box* box = dynamic_cast<const Box*>(actor);
-        float depth = p.x + p.y + (box ? (box->w + box->d) * 0.5f : 0);
-        items.push_back({depth, actor});
-    }
-    std::stable_sort(items.begin(),
-                     items.end(),
-                     [](const Item& a, const Item& b)
-                     {
-                         return a.depth < b.depth;
-                     });
-
-    // A footprint, not its center, decides whether an actor is behind a building.
-    struct Bounds
-    {
-        float left, top, right, bottom;
-        float screenLeft, screenTop, screenRight, screenBottom;
-    };
-
-    std::vector<Bounds> bounds;
-    bounds.reserve(items.size());
-    for (const Item& item : items)
-    {
-        Vec2 p;
-        if (const Box* boxActor = dynamic_cast<const Box*>(item.actor))
-        {
-            const Box& box = *boxActor;
-            Vec2 left = Project(box.WorldPosition().x, box.WorldPosition().y + box.d);
-            Vec2 right = Project(box.WorldPosition().x + box.w, box.WorldPosition().y);
-            Vec2 top = Project(box.WorldPosition().x, box.WorldPosition().y, box.h);
-            Vec2 bottom = Project(box.WorldPosition().x + box.w, box.WorldPosition().y + box.d);
-            bounds.push_back({box.WorldPosition().x,
-                              box.WorldPosition().y,
-                              box.WorldPosition().x + box.w,
-                              box.WorldPosition().y + box.d,
-                              left.x - 6,
-                              top.y - 16,
-                              right.x + 6,
-                              bottom.y + 6});
-            continue;
-        }
-        p = item.actor->WorldPosition();
-        Vec2 screen = Project(p.x, p.y);
-        bounds.push_back({p.x,
-                          p.y,
-                          p.x,
-                          p.y,
-                          screen.x - 40 * m_Scale / 30,
-                          screen.y - 100 * m_Scale / 30,
-                          screen.x + 40 * m_Scale / 30,
-                          screen.y + 12});
-    }
-    // Remove offscreen geometry before building the occlusion graph.
-    size_t visibleCount = 0;
-    for (size_t i = 0; i < items.size(); ++i)
-    {
-        const Bounds& b = bounds[i];
-        if (b.screenRight < -64 || b.screenLeft > width + 64 || b.screenBottom < -64 ||
-            b.screenTop > height + 64)
-        {
-            continue;
-        }
-        items[visibleCount] = items[i];
-        bounds[visibleCount] = bounds[i];
-        ++visibleCount;
-    }
-    items.resize(visibleCount);
-    bounds.resize(visibleCount);
-
-    // Sweep screen X: disjoint objects cannot constrain one another.
-    std::vector<size_t> sweep(items.size());
-    std::iota(sweep.begin(), sweep.end(), size_t{0});
-    std::sort(sweep.begin(),
-              sweep.end(),
-              [&](size_t a, size_t b)
-              {
-                  return bounds[a].screenLeft < bounds[b].screenLeft;
-              });
-    std::vector<std::vector<size_t>> after(items.size());
-    std::vector<int> incoming(items.size(), 0);
-    for (size_t u = 0; u < sweep.size(); ++u)
-    {
-        size_t i = sweep[u];
-        const Bounds& a = bounds[i];
-        for (size_t v = u + 1; v < sweep.size(); ++v)
-        {
-            size_t j = sweep[v];
-            const Bounds& b = bounds[j];
-            if (b.screenLeft > a.screenRight)
-            {
-                break;
-            }
-            if ((!dynamic_cast<const Box*>(items[i].actor) &&
-                 !dynamic_cast<const Box*>(items[j].actor)) ||
-                a.screenBottom < b.screenTop || b.screenBottom < a.screenTop)
-            {
-                continue;
-            }
-            bool aBehind = a.right <= b.left || a.bottom <= b.top;
-            bool bBehind = b.right <= a.left || b.bottom <= a.top;
-            if (aBehind == bBehind)
-            {
-                continue;
-            }
-            size_t first = aBehind ? i : j, second = aBehind ? j : i;
-            after[first].push_back(second);
-            ++incoming[second];
-        }
-    }
-    std::vector<Item> ordered;
-    ordered.reserve(items.size());
-    std::vector<bool> drawn(items.size(), false);
-    std::priority_queue<size_t, std::vector<size_t>, std::greater<size_t>> ready;
-    for (size_t i = 0; i < items.size(); ++i)
-    {
-        if (incoming[i] == 0)
-        {
-            ready.push(i);
-        }
-    }
-    size_t fallback = 0;
-    while (ordered.size() < items.size())
-    {
-        while (!ready.empty() && drawn[ready.top()])
-        {
-            ready.pop();
-        }
-        size_t next;
-        if (!ready.empty())
-        {
-            next = ready.top();
-            ready.pop();
-        }
-        else
-        {
-            // Preserve the original deterministic cycle fallback.
-            while (drawn[fallback])
-            {
-                ++fallback;
-            }
-            next = fallback;
-        }
-        drawn[next] = true;
-        ordered.push_back(items[next]);
-        for (size_t later : after[next])
-        {
-            if (--incoming[later] == 0 && !drawn[later])
-            {
-                ready.push(later);
-            }
-        }
-    }
-    items.swap(ordered);
-    for (const Item& item : items)
-    {
-        item.actor->Draw(r);
-    }
-    m_Scene.Draw(r, ActorLayer::Effects);
-    r.FinishWorld(m_Time);
-    m_Scene.Draw(r, ActorLayer::Hud);
-    m_Scene.Draw(r, ActorLayer::Overlay);
-    r.Flush();
+    r.DrawScene(
+        m_Scene, {m_Camera, width, height, m_Scale, GroundScale}, m_Time, SceneOrdering::Footprint);
 }
 
 void Chapter1::DrawEffects(Renderer& r)
@@ -921,6 +749,7 @@ void Chapter1::DrawEffects(Renderer& r)
 
 void Chapter1::DrawUI(Renderer& r)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1UI);
     if (DrawStoryUI(r) || m_Quest == Quest::NotAccepted)
     {
         return;
@@ -963,6 +792,7 @@ void Chapter1::DrawUI(Renderer& r)
 
 void Chapter1::DrawTerrain(Renderer& r)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1Terrain);
     // Muted paving, moss seams and floor slabs establish the abandoned garden district.
     for (int y = 0; y < 40; ++y)
         for (int x = 0; x < 42; ++x)

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "BookMenu.h"
 #include <algorithm>
 #include <cmath>
@@ -409,6 +410,7 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
 
 void BookMenu::Draw(Renderer& r, int width, int height, int mouseX, int mouseY) const
 {
+    ProfileScope profileScope(ProfileMetric::BookRender);
     Layout layout(width, height);
     Vec2 mouse = layout.Local(mouseX, mouseY);
     bool still = m_Motion == Motion::Still;

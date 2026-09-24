@@ -24,13 +24,16 @@ public:
 
     void Update(float dt)
     {
+        ProfileScope profileScope(ProfileMetric::SceneUpdate);
         m_Root.Update(dt);
     }
 
     std::vector<Actor*> Collect(ActorLayer layer)
     {
+        ProfileScope profileScope(ProfileMetric::SceneCollect);
         std::vector<Actor*> actors;
         m_Root.Collect(layer, actors);
+        Profiler::Get().Count(ProfileCounter::SceneCollectedActors, actors.size());
         return actors;
     }
 
