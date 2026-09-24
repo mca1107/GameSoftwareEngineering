@@ -128,7 +128,7 @@ void Renderer::CreateCharacterAtlas()
     const int oldWidth = m_Width, oldHeight = m_Height;
     m_Width = 512;
     m_Height = 768;
-    constexpr unsigned CharacterVersion = 9;
+    constexpr unsigned CharacterVersion = 10;
     std::vector<unsigned char> cachedPixels;
     if (AssetCache::Load(L"fox-atlas.bin", CharacterVersion, 512 * 768 * 4, cachedPixels))
     {
@@ -197,10 +197,13 @@ void Renderer::CreateCharacterAtlas()
                             if (!side)
                             {
                                 return Vec2{x + sway * t + edge * radius,
-                                            y - (back ? 0.0f : bob) - 29 + 22 * t};
+                                            y - (back ? 0.0f : bob) - 29 + 15 * t};
                             }
-                            return Vec2{x + tailSide * (5 + 4 * t + edge * radius),
-                                        y - bob - 29 + 21 * t + sway * curve};
+                            // Equal horizontal and downward travel gives a 45-degree hanging tail.
+                            // Offset both edges perpendicular to its centerline.
+                            return Vec2{x + tailSide * (6 + 15 * t + edge * radius * 0.7071f),
+                                        y - bob - 29 + 15 * t - edge * radius * 0.7071f +
+                                            sway * curve};
                         };
 
                         for (int segment = 0; segment < 24; ++segment)
@@ -264,15 +267,15 @@ void Renderer::CreateCharacterAtlas()
                                  pantsLight);
                         }
                         // The continuous hip panel overlaps both legs and the moving hem.
-                        float waistWidth = side ? 6.0f : 8.0f;
+                        float waistWidth = side ? 7.5f : 10.6f;
                         y -= bob;
                         auto drawSleeve = [&](int arm)
                         {
                             float sign = arm == 0 ? -1.0f : 1.0f;
-                            Vec2 shoulder{x + (side ? sign * 2 * facing : sign * 7), y - 48};
-                            Vec2 elbow{x + (side ? stride * sign * facing * 0.4f : sign * 10),
+                            Vec2 shoulder{x + (side ? sign * 2 * facing : sign * 9.6f), y - 48};
+                            Vec2 elbow{x + (side ? stride * sign * facing * 0.4f : sign * 13.4f),
                                        y - 39 - (side ? 0 : stride * sign * 0.25f)};
-                            Vec2 wrist{x + (side ? stride * sign * facing * 0.65f : sign * 9),
+                            Vec2 wrist{x + (side ? stride * sign * facing * 0.65f : sign * 12.5f),
                                        y - 31 - (side ? 0 : stride * sign * 0.4f)};
                             Color sleeve = side && arm == 0 ? clothShadow : coat;
                             Line(shoulder, elbow, 7, sleeve);
@@ -291,22 +294,22 @@ void Renderer::CreateCharacterAtlas()
                             drawSleeve(0);
                         }
                         Rect(x - waistWidth, y - 32, waistWidth * 2, 12, pants);
-                        float bodyWidth = side ? 6.0f : 8.0f;
-                        // Narrow shoulders, rounded sweatshirt hem and a dropped hood.
+                        float bodyWidth = side ? 7.5f : 10.6f;
+                        // Match Rose's torso proportions while keeping the fox head and leg scale.
                         Ellipse({x - (side ? facing * 3 : 0), y - 51},
-                                side ? 7.0f : 10.0f,
+                                side ? 8.0f : 12.5f,
                                 7,
                                 clothShadow);
                         Ellipse({x - (side ? facing * 3 : 0), y - 52},
-                                side ? 5.5f : 8.0f,
+                                side ? 6.5f : 10.0f,
                                 5,
                                 clothLight);
-                        Quad({x - bodyWidth, y - 50},
-                             {x + bodyWidth, y - 50},
-                             {x + bodyWidth + 1, y - 29},
-                             {x - bodyWidth - 1, y - 29},
+                        Quad({x - bodyWidth, y - 51},
+                             {x + bodyWidth, y - 51},
+                             {x + bodyWidth + 2, y - 27},
+                             {x - bodyWidth - 2, y - 27},
                              coat);
-                        Ellipse({x, y - 31}, bodyWidth + 1, 4, coat);
+                        Ellipse({x, y - 30}, bodyWidth + 2, 4, coat);
                         float shadedEdge = side ? -facing : 1.0f;
                         Quad({x + shadedEdge * (bodyWidth - 2), y - 48},
                              {x + shadedEdge * bodyWidth, y - 48},
@@ -318,7 +321,7 @@ void Renderer::CreateCharacterAtlas()
                              1,
                              clothLight);
 
-                        Rect(x - bodyWidth, y - 29, bodyWidth * 2, 3, clothShadow);
+                        Rect(x - bodyWidth, y - 29, bodyWidth * 2, 4, clothShadow);
                         Line({x - bodyWidth + 1, y - 28},
                              {x + bodyWidth - 1, y - 28},
                              1,
