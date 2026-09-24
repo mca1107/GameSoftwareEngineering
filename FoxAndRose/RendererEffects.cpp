@@ -128,7 +128,7 @@ void Renderer::CreateCharacterAtlas()
     const int oldWidth = m_Width, oldHeight = m_Height;
     m_Width = 512;
     m_Height = 768;
-    constexpr unsigned CharacterVersion = 11;
+    constexpr unsigned CharacterVersion = 12;
     std::vector<unsigned char> cachedPixels;
     if (AssetCache::Load(L"fox-atlas.bin", CharacterVersion, 512 * 768 * 4, cachedPixels))
     {
@@ -235,24 +235,23 @@ void Renderer::CreateCharacterAtlas()
 
                     if (!outfit)
                     {
-                        const Color clothShadow{0.30f, 0.41f, 0.17f};
+                        const Color clothShadow{0.43f, 0.54f, 0.27f};
                         const Color clothLight{0.77f, 0.86f, 0.48f};
-                        const Color pants{0.14f, 0.19f, 0.22f};
-                        const Color pantsLight{0.31f, 0.38f, 0.40f};
-                        // Match Rose's leg and sleeve widths after the fox's 81/78 height correction.
-                        // Keep the hip overlap intact throughout the walking cycle.
+                        const Color pants{0.27f, 0.34f, 0.38f};
+                        const Color pantsLight{0.43f, 0.50f, 0.53f};
+                        // Start each leg inside the sweatshirt; the torso covers the moving hip joints.
                         for (int leg = 0; leg < 2; ++leg)
                         {
                             float sign = leg == 0 ? -1.0f : 1.0f;
                             float swing = stride * sign * (side ? facing : 1.0f);
-                            float hipOffset = side ? sign * 2 * facing : sign * 5.3f;
-                            Vec2 hip{x + hipOffset, y - bob - 27};
+                            float hipOffset = side ? sign * 2 * facing : sign * 5.0f;
+                            Vec2 hip{x + hipOffset, y - bob - 33};
                             Vec2 knee{x + (side ? 0 : hipOffset) + swing * 0.5f, y - 14};
                             Vec2 foot{x + (side ? 0 : hipOffset) + swing, y - 3};
-                            Color fabric = side && leg == 0 ? dark : pants;
-                            Line(hip, knee, 10.6f, fabric);
-                            Ellipse(knee, 4.8f, 5, fabric);
-                            Line(knee, foot, 8.7f, fabric);
+                            Color fabric = side && leg == 0 ? Color(0.22f, 0.28f, 0.32f) : pants;
+                            Line(hip, knee, 10.0f, fabric);
+                            Ellipse(knee, 4.5f, 5, fabric);
+                            Line(knee, foot, 8.2f, fabric);
                             float seam = side ? -facing * 2 : sign * 2.5f;
                             Line({hip.x + seam, hip.y + 2}, {knee.x + seam, knee.y}, 1, pantsLight);
                             Line({knee.x + seam, knee.y},
@@ -267,22 +266,20 @@ void Renderer::CreateCharacterAtlas()
                                  1,
                                  pantsLight);
                         }
-                        // The continuous hip panel overlaps both legs and the moving hem.
-                        float waistWidth = side ? 7.5f : 10.6f;
                         y -= bob;
                         auto drawSleeve = [&](int arm)
                         {
                             float sign = arm == 0 ? -1.0f : 1.0f;
-                            Vec2 shoulder{x + (side ? sign * 2 * facing : sign * 9.6f), y - 48};
-                            Vec2 elbow{x + (side ? stride * sign * facing * 0.4f : sign * 13.4f),
+                            Vec2 shoulder{x + (side ? sign * 2 * facing : sign * 9.1f), y - 48};
+                            Vec2 elbow{x + (side ? stride * sign * facing * 0.4f : sign * 12.7f),
                                        y - 39 - (side ? 0 : stride * sign * 0.25f)};
-                            Vec2 wrist{x + (side ? stride * sign * facing * 0.65f : sign * 12.5f),
+                            Vec2 wrist{x + (side ? stride * sign * facing * 0.65f : sign * 11.9f),
                                        y - 31 - (side ? 0 : stride * sign * 0.4f)};
                             Color sleeve = side && arm == 0 ? clothShadow : coat;
-                            Line(shoulder, elbow, 8.7f, sleeve);
+                            Line(shoulder, elbow, 8.2f, sleeve);
                             Ellipse(shoulder, 4.3f, 4.8f, sleeve);
                             Ellipse(elbow, 3.85f, 4.3f, sleeve);
-                            Line(elbow, wrist, 7.7f, sleeve);
+                            Line(elbow, wrist, 7.3f, sleeve);
                             Line({shoulder.x - 1, shoulder.y + 2},
                                  {elbow.x - 1, elbow.y - 1},
                                  1,
@@ -294,11 +291,10 @@ void Renderer::CreateCharacterAtlas()
                         {
                             drawSleeve(0);
                         }
-                        Rect(x - waistWidth, y - 32, waistWidth * 2, 12, pants);
-                        float bodyWidth = side ? 7.5f : 10.6f;
+                        float bodyWidth = side ? 7.1f : 10.0f;
                         // Match Rose's torso proportions while keeping the fox head and leg scale.
                         Ellipse({x - (side ? facing * 3 : 0), y - 51},
-                                side ? 8.0f : 12.5f,
+                                side ? 7.6f : 11.9f,
                                 7,
                                 clothShadow);
                         Ellipse({x - (side ? facing * 3 : 0), y - 52},
