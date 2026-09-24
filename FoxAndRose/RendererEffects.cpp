@@ -143,7 +143,7 @@ void Renderer::CreateCharacterAtlas()
     const int oldWidth = m_Width, oldHeight = m_Height;
     m_Width = 512;
     m_Height = 768;
-    constexpr unsigned CharacterVersion = 7;
+    constexpr unsigned CharacterVersion = 9;
     std::vector<unsigned char> cachedPixels;
     if (AssetCache::Load(L"fox-atlas.bin", CharacterVersion, 512 * 768 * 4, cachedPixels))
     {
@@ -207,19 +207,19 @@ void Renderer::CreateCharacterAtlas()
                     auto drawTail = [&](bool back)
                     {
                         // A curved, tapered oval stays within the atlas cell in every walk frame.
-                        float tailSide = side ? -facing : 1.0f;
+                        float tailSide = side ? -facing : 0.0f;
                         float sway = stride * 0.25f;
                         auto tailPoint = [&](float t, float edge)
                         {
                             float curve = std::sin(t * 3.14159265f);
-                            float radius = (back ? 6.0f : 8.0f) * curve;
-                            if (back)
+                            float radius = (side ? 5.2f : 4.8f) * curve;
+                            if (!side)
                             {
-                                return Vec2{x + sway * t + edge * radius, y - 29 + 25 * t};
+                                return Vec2{x + sway * t + edge * radius,
+                                            y - (back ? 0.0f : bob) - 29 + 22 * t};
                             }
-                            return Vec2{x + tailSide * (5 + 21 * t + edge * radius * 0.55f),
-                                        y - bob - 29 - 14 * t + (7 + sway) * curve +
-                                            edge * radius * 0.83f};
+                            return Vec2{x + tailSide * (5 + 4 * t + edge * radius),
+                                        y - bob - 29 + 21 * t + sway * curve};
                         };
 
                         for (int segment = 0; segment < 24; ++segment)
@@ -244,53 +244,151 @@ void Renderer::CreateCharacterAtlas()
                         }
                     };
 
-                    if (!outfit && side)
+                    if (!outfit && direction != 3)
                     {
                         drawTail(false);
                     }
 
-                    if (!outfit && side)
+                    if (!outfit)
                     {
-                        // Profile legs overlap at the hip and stride along the facing axis.
+                        const Color clothShadow{0.30f, 0.41f, 0.17f};
+                        const Color clothLight{0.77f, 0.86f, 0.48f};
+                        const Color pants{0.14f, 0.19f, 0.22f};
+                        const Color pantsLight{0.31f, 0.38f, 0.40f};
+                        // Loose joggers taper into gathered cuffs, rather than knee pads.
                         for (int leg = 0; leg < 2; ++leg)
                         {
                             float sign = leg == 0 ? -1.0f : 1.0f;
-                            float swing = stride * sign * facing;
-                            Vec2 hip{x + sign * 2 * facing, y - 26};
-                            Vec2 knee{x + swing * 0.55f, y - 13};
-                            Vec2 foot{x + swing, y - 2};
-                            Color trousers =
-                                leg == 0 ? Color(0.18f, 0.23f, 0.16f) : Color(0.29f, 0.36f, 0.21f);
-                            Line(hip, knee, 7, trousers);
-                            Line(knee, foot, 6, trousers);
-                            Ellipse({foot.x + facing * 2, foot.y}, 5, 2.5f, dark);
+                            float swing = stride * sign * (side ? facing : 1.0f);
+                            float hipOffset = side ? sign * 2 * facing : sign * 4.5f;
+                            Vec2 hip{x + hipOffset, y - bob - 27};
+                            Vec2 knee{x + (side ? 0 : hipOffset) + swing * 0.5f, y - 14};
+                            Vec2 foot{x + (side ? 0 : hipOffset) + swing, y - 3};
+                            Color fabric = side && leg == 0 ? dark : pants;
+                            Line(hip, knee, 8.5f, fabric);
+                            Ellipse(knee, 4.1f, 4.5f, fabric);
+                            Line(knee, foot, 6.5f, fabric);
+                            float seam = side ? -facing * 2 : sign * 2.5f;
+                            Line({hip.x + seam, hip.y + 2}, {knee.x + seam, knee.y}, 1, pantsLight);
+                            Line({knee.x + seam, knee.y},
+                                 {foot.x + seam * 0.6f, foot.y - 3},
+                                 1,
+                                 pantsLight);
+                            Rect(foot.x - 3.5f, foot.y - 4, 7, 3, dark);
+                            Ellipse(
+                                {foot.x + (side ? facing * 2 : sign), foot.y + 1}, 5, 2.7f, tip);
+                            Line({foot.x - 3, foot.y + 2.5f},
+                                 {foot.x + 4, foot.y + 2.5f},
+                                 1,
+                                 pantsLight);
                         }
+                        // The continuous hip panel overlaps both legs and the moving hem.
+                        float waistWidth = side ? 6.0f : 8.0f;
                         y -= bob;
-                        // Far sleeve, narrow torso, then near sleeve establish side depth.
-                        Line({x + facing * 2, y - 49},
-                             {x + facing * (5 - stride * 0.5f), y - 31},
-                             6,
-                             {0.42f, 0.54f, 0.24f});
-                        Quad({x - facing * 6, y - 53},
-                             {x + facing * 5, y - 51},
-                             {x + facing * 8, y - 27},
-                             {x - facing * 7, y - 27},
-                             dark);
-                        Quad({x - facing * 5, y - 52},
-                             {x + facing * 4, y - 50},
-                             {x + facing * 7, y - 29},
-                             {x - facing * 6, y - 29},
+                        auto drawSleeve = [&](int arm)
+                        {
+                            float sign = arm == 0 ? -1.0f : 1.0f;
+                            Vec2 shoulder{x + (side ? sign * 2 * facing : sign * 7), y - 48};
+                            Vec2 elbow{x + (side ? stride * sign * facing * 0.4f : sign * 10),
+                                       y - 39 - (side ? 0 : stride * sign * 0.25f)};
+                            Vec2 wrist{x + (side ? stride * sign * facing * 0.65f : sign * 9),
+                                       y - 31 - (side ? 0 : stride * sign * 0.4f)};
+                            Color sleeve = side && arm == 0 ? clothShadow : coat;
+                            Line(shoulder, elbow, 7, sleeve);
+                            Ellipse(shoulder, 3.5f, 4, sleeve);
+                            Ellipse(elbow, 3.5f, 4, sleeve);
+                            Line(elbow, wrist, 6, sleeve);
+                            Line({shoulder.x - 1, shoulder.y + 2},
+                                 {elbow.x - 1, elbow.y - 1},
+                                 1,
+                                 clothLight);
+                            Rect(wrist.x - 3, wrist.y - 2, 6, 3, clothShadow);
+                            Ellipse({wrist.x, wrist.y + 2}, 2.7f, 3.3f, tip);
+                        };
+                        if (side)
+                        {
+                            drawSleeve(0);
+                        }
+                        Rect(x - waistWidth, y - 32, waistWidth * 2, 12, pants);
+                        float bodyWidth = side ? 6.0f : 8.0f;
+                        // Narrow shoulders, rounded sweatshirt hem and a dropped hood.
+                        Ellipse({x - (side ? facing * 3 : 0), y - 51},
+                                side ? 7.0f : 10.0f,
+                                7,
+                                clothShadow);
+                        Ellipse({x - (side ? facing * 3 : 0), y - 52},
+                                side ? 5.5f : 8.0f,
+                                5,
+                                clothLight);
+                        Quad({x - bodyWidth, y - 50},
+                             {x + bodyWidth, y - 50},
+                             {x + bodyWidth + 1, y - 29},
+                             {x - bodyWidth - 1, y - 29},
                              coat);
-                        Line({x - facing * 4, y - 30},
-                             {x + facing * 6, y - 30},
-                             3,
-                             {0.39f, 0.49f, 0.23f});
-                        Vec2 elbow{x - facing * 2 + facing * stride * 0.5f, y - 39};
-                        Vec2 hand{x + facing * stride * 0.7f, y - 30};
-                        Line({x - facing * 2, y - 49}, elbow, 8, coat);
-                        Line(elbow, hand, 7, coat);
-                        Ellipse(hand, 3, 4, dark);
-                        Ellipse({x - facing * 2, y - 49}, 3, 3, {0.75f, 0.85f, 0.47f});
+                        Ellipse({x, y - 31}, bodyWidth + 1, 4, coat);
+                        float shadedEdge = side ? -facing : 1.0f;
+                        Quad({x + shadedEdge * (bodyWidth - 2), y - 48},
+                             {x + shadedEdge * bodyWidth, y - 48},
+                             {x + shadedEdge * (bodyWidth + 1), y - 30},
+                             {x + shadedEdge * (bodyWidth - 2), y - 31},
+                             clothShadow);
+                        Line({x - bodyWidth + 2, y - 39},
+                             {x - bodyWidth + 2, y - 33},
+                             1,
+                             clothLight);
+
+                        Rect(x - bodyWidth, y - 29, bodyWidth * 2, 3, clothShadow);
+                        Line({x - bodyWidth + 1, y - 28},
+                             {x + bodyWidth - 1, y - 28},
+                             1,
+                             clothLight);
+                        if (direction != 3)
+                        {
+                            float pocketX = x + (side ? facing * 3 : 0);
+                            float pocketWidth = side ? 3.0f : 5.0f;
+                            Quad({pocketX - pocketWidth, y - 37},
+                                 {pocketX + pocketWidth, y - 37},
+                                 {pocketX + pocketWidth + 1, y - 31},
+                                 {pocketX - pocketWidth - 1, y - 31},
+                                 clothShadow);
+                            Line({pocketX - pocketWidth, y - 36},
+                                 {pocketX - pocketWidth - 1, y - 32},
+                                 1,
+                                 clothLight);
+                            Line({pocketX + pocketWidth, y - 36},
+                                 {pocketX + pocketWidth + 1, y - 32},
+                                 1,
+                                 clothLight);
+                            for (int cord = -1; cord <= 1; cord += 2)
+                            {
+                                if (side && cord < 0)
+                                {
+                                    continue;
+                                }
+                                float cordX = x + (side ? facing * 3 : cord * 3.0f);
+                                Line({cordX, y - 48},
+                                     {cordX + cord * 0.5f, y - 42},
+                                     1,
+                                     {0.88f, 0.88f, 0.67f});
+                            }
+                        }
+                        else
+                        {
+                            // Folded hood lies over the upper back, leaving the lower back free.
+                            Ellipse({x, y - 47}, 8, 7, clothShadow);
+                            Ellipse({x, y - 48}, 6.5f, 5.5f, coat);
+                            Line({x - 4, y - 44}, {x + 3, y - 43}, 1, clothLight);
+                        }
+                        // Only the near sleeve overlays the side-view body.
+                        if (side)
+                        {
+                            drawSleeve(1);
+                        }
+                        else
+                        {
+                            drawSleeve(0);
+                            drawSleeve(1);
+                        }
                     }
                     else
                     {
@@ -375,15 +473,26 @@ void Renderer::CreateCharacterAtlas()
                             for (int ear = -1; ear <= 1; ear += 2)
                             {
                                 // The back view shows outer fur, never the pink inner surface.
-                                drawEar(ear * 6.5f,
-                                        4.5f,
+                                drawEar(ear * 5.0f,
+                                        5.0f,
                                         14,
-                                        ear * 2.0f,
+                                        ear * 1.5f,
                                         direction != 3,
                                         direction == 3 ? Color(0.62f, 0.28f, 0.12f) : fur);
                             }
                         }
 
+                        // Paint the skull over the ear roots to merge their silhouettes.
+                        Ellipse({x, y - 62},
+                                side ? 8.0f : 9.0f,
+                                10,
+                                direction == 3 ? Color(0.68f, 0.29f, 0.12f) : fur);
+                        Ellipse({x - 1.5f, y - 63}, side ? 5.5f : 6.5f, 7.5f, furLight);
+                        if (!side)
+                        {
+                            Triangle({x - 7, y - 62}, {x - 10, y - 57}, {x - 5, y - 55}, fur);
+                            Triangle({x + 7, y - 62}, {x + 10, y - 57}, {x + 5, y - 55}, fur);
+                        }
                         // Uncovered fox head; hair remains hidden in every direction.
                     }
                     if (!outfit && direction != 3)
@@ -433,56 +542,44 @@ void Renderer::CreateCharacterAtlas()
                             }
                         }
                     }
-                    if (!outfit && side)
-                    {
-                        Line({x - facing * 4, y - 51},
-                             {x + facing * 4, y - 46},
-                             4,
-                             {0.78f, 0.63f, 0.3f});
-                    }
-                    else
+                    if (outfit)
                     {
                         Line({x - 8, y - 51}, {x + 7, y - 46}, 4, {0.78f, 0.63f, 0.3f});
-                    }
-                    if (direction == 3)
-                    {
-                        Rect(x - 8, y - 51, 16, 21, {0.25f, 0.31f, 0.24f});
-                        Rect(x - 6, y - 47, 12, 5, {0.37f, 0.42f, 0.31f});
-                        Rect(x - 5, y - 37, 10, 5, {0.19f, 0.24f, 0.2f});
-                    }
-                    else
-                    {
-                        float packX = x + (side ? -facing * 10 : -11);
-                        Rect(packX - 3, y - 48, 6, 16, {0.25f, 0.31f, 0.24f});
-                        Rect(x + (!outfit && side ? facing * 5 - 1 : 3),
-                             y - 42,
-                             !outfit && side ? 2.0f : 4.0f,
-                             5,
-                             outfit ? Color(0.4f, 0.43f, 0.37f) : Color(0.72f, 0.85f, 0.46f));
-                        Line({x + (!outfit && side ? facing * 6 : -1), y - 47},
-                             {x + (!outfit && side ? facing * 6 : -1), y - 33},
-                             1,
-                             {0.77f, 0.64f, 0.44f});
+                        if (direction == 3)
+                        {
+                            Rect(x - 8, y - 51, 16, 21, {0.25f, 0.31f, 0.24f});
+                            Rect(x - 6, y - 47, 12, 5, {0.37f, 0.42f, 0.31f});
+                            Rect(x - 5, y - 37, 10, 5, {0.19f, 0.24f, 0.2f});
+                        }
+                        else
+                        {
+                            float packX = x + (side ? -facing * 10 : -11);
+                            Rect(packX - 3, y - 48, 6, 16, {0.25f, 0.31f, 0.24f});
+                            Rect(x + 3, y - 42, 4.0f, 5, Color(0.4f, 0.43f, 0.37f));
+                            Line({x - 1, y - 47}, {x - 1, y - 33}, 1, {0.77f, 0.64f, 0.44f});
+                        }
                     }
                     if (!outfit)
                     {
                         // Hair remains part of the character setting, but is hidden in game.
                         float trailing = side ? -facing : -1.0f;
-                        float scarfWidth = side ? 6.0f : 9.0f;
-                        Quad({x - scarfWidth, y - 54},
-                             {x + scarfWidth, y - 54},
-                             {x + scarfWidth - 1, y - 48},
-                             {x - scarfWidth + 1, y - 49},
+                        float scarfWidth = side ? 8.0f : 11.0f;
+                        Ellipse({x, y - 51.5f}, scarfWidth, 4.5f, {0.46f, 0.07f, 0.08f});
+                        Ellipse({x, y - 53}, scarfWidth, 3.5f, scarf);
+                        Quad({x + trailing * 6 - 2, y - 52},
+                             {x + trailing * 6 + 2, y - 52},
+                             {x + trailing * 14 + stride * 0.25f + 2, y - 39},
+                             {x + trailing * 14 + stride * 0.25f - 2, y - 39},
                              scarf);
-                        Line({x + trailing * 7, y - 50},
-                             {x + trailing * 17 + stride * 0.3f, y - 39},
-                             5,
-                             scarf);
+                        Line({x - scarfWidth + 3, y - 53},
+                             {x + scarfWidth - 3, y - 53},
+                             1,
+                             {0.85f, 0.22f, 0.18f});
                     }
 
                     if (!outfit && direction == 3)
                     {
-                        // Rear tail grows from the lower back, over the legs and below the pack.
+                        // Rear tail hangs from the lower back; the front view draws it behind the legs.
                         drawTail(true);
                     }
                 }
@@ -514,6 +611,11 @@ void Renderer::Character(
     Flush();
     direction = (std::max)(0, (std::min)(3, direction));
     frame = (std::max)(0, (std::min)(7, frame));
+    // Fox artwork is 78 units tall; Rose's model is 81. Match their world-space height.
+    if (!caretaker)
+    {
+        scale *= 81.0f / 78.0f;
+    }
     float x = feet.x - 32 * scale, y = feet.y - 85 * scale, w = 64 * scale, h = 96 * scale;
     float u = frame / 8.0f, uu = (frame + 1) / 8.0f;
     int row = (caretaker ? 4 : 0) + direction;
