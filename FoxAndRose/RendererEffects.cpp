@@ -128,7 +128,7 @@ void Renderer::CreateCharacterAtlas()
     const int oldWidth = m_Width, oldHeight = m_Height;
     m_Width = 512;
     m_Height = 768;
-    constexpr unsigned CharacterVersion = 10;
+    constexpr unsigned CharacterVersion = 11;
     std::vector<unsigned char> cachedPixels;
     if (AssetCache::Load(L"fox-atlas.bin", CharacterVersion, 512 * 768 * 4, cachedPixels))
     {
@@ -239,30 +239,31 @@ void Renderer::CreateCharacterAtlas()
                         const Color clothLight{0.77f, 0.86f, 0.48f};
                         const Color pants{0.14f, 0.19f, 0.22f};
                         const Color pantsLight{0.31f, 0.38f, 0.40f};
-                        // Loose joggers taper into gathered cuffs, rather than knee pads.
+                        // Match Rose's leg and sleeve widths after the fox's 81/78 height correction.
+                        // Keep the hip overlap intact throughout the walking cycle.
                         for (int leg = 0; leg < 2; ++leg)
                         {
                             float sign = leg == 0 ? -1.0f : 1.0f;
                             float swing = stride * sign * (side ? facing : 1.0f);
-                            float hipOffset = side ? sign * 2 * facing : sign * 4.5f;
+                            float hipOffset = side ? sign * 2 * facing : sign * 5.3f;
                             Vec2 hip{x + hipOffset, y - bob - 27};
                             Vec2 knee{x + (side ? 0 : hipOffset) + swing * 0.5f, y - 14};
                             Vec2 foot{x + (side ? 0 : hipOffset) + swing, y - 3};
                             Color fabric = side && leg == 0 ? dark : pants;
-                            Line(hip, knee, 8.5f, fabric);
-                            Ellipse(knee, 4.1f, 4.5f, fabric);
-                            Line(knee, foot, 6.5f, fabric);
+                            Line(hip, knee, 10.6f, fabric);
+                            Ellipse(knee, 4.8f, 5, fabric);
+                            Line(knee, foot, 8.7f, fabric);
                             float seam = side ? -facing * 2 : sign * 2.5f;
                             Line({hip.x + seam, hip.y + 2}, {knee.x + seam, knee.y}, 1, pantsLight);
                             Line({knee.x + seam, knee.y},
                                  {foot.x + seam * 0.6f, foot.y - 3},
                                  1,
                                  pantsLight);
-                            Rect(foot.x - 3.5f, foot.y - 4, 7, 3, dark);
+                            Rect(foot.x - 3.85f, foot.y - 4, 7.7f, 3.85f, dark);
                             Ellipse(
-                                {foot.x + (side ? facing * 2 : sign), foot.y + 1}, 5, 2.7f, tip);
-                            Line({foot.x - 3, foot.y + 2.5f},
-                                 {foot.x + 4, foot.y + 2.5f},
+                                {foot.x + (side ? facing * 2 : sign), foot.y + 1}, 5.8f, 3.4f, tip);
+                            Line({foot.x - 4.3f, foot.y + 3},
+                                 {foot.x + 5.3f, foot.y + 3},
                                  1,
                                  pantsLight);
                         }
@@ -278,15 +279,15 @@ void Renderer::CreateCharacterAtlas()
                             Vec2 wrist{x + (side ? stride * sign * facing * 0.65f : sign * 12.5f),
                                        y - 31 - (side ? 0 : stride * sign * 0.4f)};
                             Color sleeve = side && arm == 0 ? clothShadow : coat;
-                            Line(shoulder, elbow, 7, sleeve);
-                            Ellipse(shoulder, 3.5f, 4, sleeve);
-                            Ellipse(elbow, 3.5f, 4, sleeve);
-                            Line(elbow, wrist, 6, sleeve);
+                            Line(shoulder, elbow, 8.7f, sleeve);
+                            Ellipse(shoulder, 4.3f, 4.8f, sleeve);
+                            Ellipse(elbow, 3.85f, 4.3f, sleeve);
+                            Line(elbow, wrist, 7.7f, sleeve);
                             Line({shoulder.x - 1, shoulder.y + 2},
                                  {elbow.x - 1, elbow.y - 1},
                                  1,
                                  clothLight);
-                            Rect(wrist.x - 3, wrist.y - 2, 6, 3, clothShadow);
+                            Rect(wrist.x - 3.85f, wrist.y - 2, 7.7f, 3.85f, clothShadow);
                             Ellipse({wrist.x, wrist.y + 2}, 2.7f, 3.3f, tip);
                         };
                         if (side)
