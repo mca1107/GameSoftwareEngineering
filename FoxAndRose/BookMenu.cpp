@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "BookMenu.h"
+#include "WorldMap.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -78,8 +79,8 @@ const Chapter Chapters[] = {
       L"아직 쓰이지 않았다."}},
     {L"장미에게로",
      {L"수많은 장미, 그리고 왕자와의 만남.",
-      L"함께 쌓아 온 시간의 의미를 깨닫고,",
-      L"여우는 자신의 장미에게 돌아간다."}}};
+      L"여우가 어떤 만남을 거쳐 왔는지에 따라",
+      L"서로 다른 결말에 도달한다."}}};
 
 static_assert(sizeof(Chapters) / sizeof(Chapters[0]) == SpreadCount * 2,
               "Each book spread must contain two chapter pages.");
@@ -288,7 +289,7 @@ void Page(Renderer& r, int chapter, bool hover)
     Plant(r, 122, 344, 55, {0.39f, 0.48f, 0.34f});
     Plant(r, 242, 344, 38, {0.39f, 0.48f, 0.34f});
     Star(r, 184, 306, 11, Gold);
-    bool playable = chapter < 2;
+    bool playable = Journey().Visited(chapter + 1);
     r.Rect(84,
            386,
            192,
@@ -298,11 +299,15 @@ void Page(Renderer& r, int chapter, bool hover)
     Border(r, 84, 386, 192, 43, playable ? Gold : Color(0.65f, 0.62f, 0.53f));
     r.Text(180,
            407.5f,
-           playable ? L"챕터 시작" : L"준비 중",
+           playable ? L"챕터 시작" : L"미발견",
            playable ? Color(0.96f, 0.90f, 0.74f) : Color(0.46f, 0.44f, 0.38f),
            0.9f,
            true,
            true);
+    if (!playable)
+    {
+        r.Rect(0, 28, PageWidth, 415, {0.94f, 0.90f, 0.78f, 0.78f});
+    }
     r.Text(180, 461, std::to_wstring(chapter + 1), {0.52f, 0.45f, 0.32f}, 0.8f, true);
 }
 
@@ -382,6 +387,10 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
         }
         if (Inside(p, 320, Top, PageWidth, PageHeight))
         {
+            if (!Journey().Visited(1))
+            {
+                return Action::Chapter1;
+            }
             m_Motion = Motion::Opening;
         }
     }
@@ -393,15 +402,16 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
     {
         m_Motion = Motion::Next;
     }
-    else if (m_Spread == 0)
+    else
     {
-        if (Inside(p, Spine - PageWidth + 84, Top + 386, 192, 43))
+        for (int side = 0; side < 2; ++side)
         {
-            return Action::Chapter1;
-        }
-        if (Inside(p, Spine + 84, Top + 386, 192, 43))
-        {
-            return Action::Chapter2;
+            int chapter = m_Spread * 2 + side + 1;
+            if (Inside(p, Spine - PageWidth + side * PageWidth + 84, Top + 386, 192, 43) &&
+                Journey().Visited(chapter))
+            {
+                return static_cast<Action>(static_cast<int>(Action::Chapter1) + chapter - 1);
+            }
         }
     }
     return Action::None;

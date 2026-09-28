@@ -12,6 +12,7 @@ but WITHOUT ANY WARRANTY.
 #include "BookMenu.h"
 #include "Chapter1.h"
 #include "Chapter2.h"
+#include "Wilderness.h"
 #include "Dependencies/freeglut.h"
 #include <windows.h>
 #include <memory>
@@ -35,6 +36,8 @@ InventoryViewState inventoryView;
 std::unique_ptr<Renderer> renderer;
 std::unique_ptr<Chapter1> chapter1;
 std::unique_ptr<Chapter2> chapter2;
+std::unique_ptr<Wilderness> wilderness;
+bool sessionStarted = false;
 bool keys[256] = {};
 int width = 1280, height = 800;
 int mouseX = -1, mouseY = -1;
@@ -71,6 +74,7 @@ void Close()
 {
     chapter1.reset();
     chapter2.reset();
+    wilderness.reset();
     renderer.reset();
 }
 
@@ -83,29 +87,90 @@ void DrawButton(Button b, const wchar_t* label)
     renderer->Text(b.x + b.w * 0.5f, b.y + b.h * 0.5f, label, {0.94f, 0.89f, 0.73f}, 1, true, true);
 }
 
+InventoryStatus CurrentStatus()
+{
+    return chapter2 ? chapter2->Status() : chapter1 ? chapter1->Status() : wilderness->Status();
+}
+
+void EnterChapter(int chapter)
+{
+    if (sessionStarted && !Journey().CanLeave() && Journey().activeRegion != chapter)
+    {
+        return;
+    }
+    if (sessionStarted && Journey().activeRegion == chapter)
+    {
+        screen = Screen::Playing;
+        ResetInput();
+        return;
+    }
+    chapter1.reset();
+    chapter2.reset();
+    if (!wilderness)
+    {
+        wilderness.reset(new Wilderness());
+    }
+    Journey().Enter(chapter);
+    sessionStarted = true;
+    if (chapter == 1)
+    {
+        chapter1.reset(new Chapter1());
+    }
+    else if (chapter == 2)
+    {
+        chapter2.reset(new Chapter2());
+        chapter2->CarryStoryMap(Journey().mapPieces);
+    }
+    else
+    {
+        wilderness->EnterRegion(chapter);
+    }
+    screen = Screen::Playing;
+    inventoryView = {};
+    ResetInput();
+}
+
 void Display()
 {
     if (!renderer)
+    {
         return;
+    }
     if (screen == Screen::Main)
     {
         bookMenu.Draw(*renderer, width, height, mouseX, mouseY);
+        if (sessionStarted)
+        {
+            DrawButton({width * 0.5f - 140, height - 66.0f, 280, 48}, L"현재 여정 계속하기");
+            if (!Journey().CanLeave())
+            {
+                renderer->Text(width * 0.5f,
+                               height - 96.0f,
+                               L"진행 중인 지역을 완료해야 다른 지역을 선택할 수 있습니다.",
+                               {0.92f, 0.84f, 0.66f},
+                               0.65f,
+                               true);
+            }
+        }
     }
-    else if (chapter1 || chapter2)
+    else if (sessionStarted)
     {
         if (chapter2)
+        {
             chapter2->Draw(*renderer, width, height);
-        else
+        }
+        else if (chapter1)
+        {
             chapter1->Draw(*renderer, width, height);
+        }
+        else
+        {
+            wilderness->Draw(*renderer, width, height);
+        }
         if (screen == Screen::Inventory)
         {
-            DrawInventoryPanel(*renderer,
-                               width,
-                               height,
-                               chapter2 ? chapter2->Status() : chapter1->Status(),
-                               mouseX,
-                               mouseY,
-                               inventoryView);
+            DrawInventoryPanel(
+                *renderer, width, height, CurrentStatus(), mouseX, mouseY, inventoryView);
         }
         if (screen == Screen::Paused)
         {
@@ -123,7 +188,7 @@ void Display()
             DrawButton(MainButton(), L"메인화면으로");
             renderer->Text(width * 0.5f - 163,
                            height * 0.5f + 92,
-                           L"메인화면으로 가면 진행이 초기화됩니다.",
+                           L"방문 기록과 현재 진행을 유지합니다.",
                            {0.65f, 0.73f, 0.65f});
         }
     }
@@ -136,16 +201,22 @@ void Resize(int w, int h)
     width = (std::max)(800, w);
     height = (std::max)(600, h);
     if (w < 800 || h < 600)
+    {
         glutReshapeWindow(width, height);
+    }
     if (renderer)
+    {
         renderer->Resize(width, height);
+    }
 }
 
 void KeyDown(unsigned char key, int, int)
 {
     key = Normalize(key);
     if (keys[key])
+    {
         return;
+    }
     keys[key] = true;
     if (key == 'e' && (screen == Screen::Playing || screen == Screen::Inventory))
     {
@@ -168,7 +239,9 @@ void KeyDown(unsigned char key, int, int)
             screen = screen == Screen::Inventory ? Screen::Playing : Screen::Inventory;
         }
         if (chapter1)
+        {
             chapter1->StopSound();
+        }
         ResetInput();
         keys['e'] = true;
         return;
@@ -184,20 +257,44 @@ void KeyDown(unsigned char key, int, int)
         {
             screen = screen == Screen::Playing ? Screen::Paused : Screen::Playing;
             if (chapter1 && screen == Screen::Paused)
+            {
                 chapter1->StopSound();
+            }
             ResetInput();
             keys[27] = true; // Holding ESC must not toggle repeatedly.
         }
         return;
     }
+    if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness && key == 'f')
+    {
+        if (wilderness->region == 0)
+        {
+            int chapter = wilderness->NearbyRegion();
+            if (chapter > 0)
+            {
+                EnterChapter(chapter);
+            }
+        }
+        else if (Journey().CanLeave())
+        {
+            wilderness->ReturnToField(Journey().activeRegion);
+            Journey().activeRegion = 0;
+        }
+    }
     if (screen == Screen::Playing && chapter1 && key == 'f')
+    {
         chapter1->Interact();
+    }
     if (screen == Screen::Playing && chapter2)
     {
         if (key == 'f')
+        {
             chapter2->Interact();
+        }
         if (key == 'h')
+        {
             chapter2->Heal();
+        }
     }
 }
 
@@ -211,45 +308,43 @@ void Mouse(int button, int state, int x, int y)
     mouseX = x;
     mouseY = y;
     if (state != GLUT_DOWN)
+    {
         return;
+    }
     if (screen == Screen::Inventory)
     {
         if (button == GLUT_LEFT_BUTTON)
         {
-            ClickInventoryPanel(width,
-                                height,
-                                x,
-                                y,
-                                chapter2 ? chapter2->Status() : chapter1->Status(),
-                                inventoryView);
+            ClickInventoryPanel(width, height, x, y, CurrentStatus(), inventoryView);
         }
         return;
     }
     if (screen == Screen::Playing && chapter2)
     {
         if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON)
+        {
             chapter2->Click(button == GLUT_RIGHT_BUTTON, x, y);
+        }
         return;
     }
     if (button != GLUT_LEFT_BUTTON)
+    {
         return;
+    }
     if (screen == Screen::Main)
     {
-        BookMenu::Action action = bookMenu.Click(x, y, width, height);
-        if (action == BookMenu::Action::Chapter1 || action == BookMenu::Action::Chapter2)
+        Button resume{width * 0.5f - 140, height - 66.0f, 280, 48};
+        if (sessionStarted && resume.Contains(x, y))
         {
-            chapter1.reset();
-            chapter2.reset();
-            if (action == BookMenu::Action::Chapter1)
-            {
-                chapter1.reset(new Chapter1());
-            }
-            else
-            {
-                chapter2.reset(new Chapter2());
-            }
             screen = Screen::Playing;
             ResetInput();
+            return;
+        }
+        BookMenu::Action action = bookMenu.Click(x, y, width, height);
+        if (action >= BookMenu::Action::Chapter1 && action <= BookMenu::Action::Chapter8)
+        {
+            EnterChapter(static_cast<int>(action) - static_cast<int>(BookMenu::Action::Chapter1) +
+                         1);
         }
         else if (action == BookMenu::Action::Exit)
         {
@@ -262,10 +357,8 @@ void Mouse(int button, int state, int x, int y)
     {
         if (MainButton().Contains(x, y))
         {
-            chapter1.reset();
-            chapter2.reset();
             screen = Screen::Main;
-            bookMenu.Reset();
+            bookMenu.OpenChapters();
             ResetInput();
         }
         return;
@@ -287,7 +380,9 @@ void MouseMove(int x, int y)
 void Tick(int)
 {
     if (!renderer)
+    {
         return;
+    }
     auto now = std::chrono::steady_clock::now();
     float dt = std::chrono::duration<float>(now - previous).count();
     previous = now;
@@ -298,15 +393,24 @@ void Tick(int)
             bookMenu.Update(dt);
         }
         if (screen == Screen::Playing && chapter1)
+        {
             chapter1->Update(dt, keys);
+        }
         if (screen == Screen::Playing && chapter2)
+        {
             chapter2->Update(dt, keys);
+        }
+        if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness)
+        {
+            wilderness->Update(dt, keys);
+        }
         if (screen == Screen::Playing && chapter1 && chapter1->ReadyForChapter2())
         {
-            unsigned mapPieces = chapter1->Status().mapPieces;
+            Journey().mapPieces |= chapter1->Status().mapPieces;
+            Journey().Complete(1);
             chapter1.reset();
-            chapter2.reset(new Chapter2());
-            chapter2->CarryStoryMap(mapPieces);
+            Journey().activeRegion = 0;
+            wilderness->ReturnToField(1);
             ResetInput();
         }
     }
@@ -314,7 +418,9 @@ void Tick(int)
     {
         std::fill(std::begin(keys), std::end(keys), false);
         if (chapter1)
+        {
             chapter1->StopSound();
+        }
     }
     glutPostRedisplay();
     glutTimerFunc(16, Tick, 0);
@@ -323,6 +429,7 @@ void Tick(int)
 
 int main(int argc, char** argv)
 {
+    (void)SharedWorldMap();
     glutInit(&argc, argv);
     glutInitContextVersion(3, 3);
     glutInitContextProfile(GLUT_CORE_PROFILE);

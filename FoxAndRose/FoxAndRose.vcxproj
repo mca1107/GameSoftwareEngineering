@@ -166,6 +166,8 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="WorldMap.h" />
+    <ClInclude Include="Wilderness.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="BookMenu.h" />
     <ClInclude Include="InventoryPanel.h" />

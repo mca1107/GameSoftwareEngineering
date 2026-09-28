@@ -9,10 +9,23 @@ public:
         None,
         Exit,
         Chapter1,
-        Chapter2
+        Chapter2,
+        Chapter3,
+        Chapter4,
+        Chapter5,
+        Chapter6,
+        Chapter7,
+        Chapter8
     };
 
     void Reset();
+
+    void OpenChapters()
+    {
+        Reset();
+        m_Open = true;
+    }
+
     void Update(float dt);
     void Draw(Renderer& renderer, int width, int height, int mouseX, int mouseY) const;
     Action Click(int x, int y, int width, int height);
