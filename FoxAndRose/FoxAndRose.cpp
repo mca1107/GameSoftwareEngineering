@@ -141,25 +141,11 @@ void EnterChapter(int chapter)
 
 void ConfigureApplicationScene()
 {
-    menuActor.SetDraw(
-        ActorLayer::World,
-        [](const Actor&, Renderer& r)
-        {
-            bookMenu.Draw(r, width, height, mouseX, mouseY);
-            if (sessionStarted)
-            {
-                DrawButton({width * 0.5f - 140, height - 66.0f, 280, 48}, L"현재 여정 계속하기");
-                if (!Journey().CanLeave())
-                {
-                    r.Text(width * 0.5f,
-                           height - 96.0f,
-                           L"진행 중인 지역을 완료해야 다른 지역을 선택할 수 있습니다.",
-                           {0.92f, 0.84f, 0.66f},
-                           0.65f,
-                           true);
-                }
-            }
-        });
+    menuActor.SetDraw(ActorLayer::World,
+                      [](const Actor&, Renderer& r)
+                      {
+                          bookMenu.Draw(r, width, height, mouseX, mouseY);
+                      });
     menuActor.SetUpdate(
         [](Actor&, float dt)
         {
@@ -412,18 +398,16 @@ void Mouse(int button, int state, int x, int y)
     }
     if (screen == Screen::Main)
     {
-        Button resume{width * 0.5f - 140, height - 66.0f, 280, 48};
-        if (sessionStarted && resume.Contains(x, y))
-        {
-            screen = Screen::Playing;
-            ResetInput();
-            return;
-        }
         BookMenu::Action action = bookMenu.Click(x, y, width, height);
         if (action >= BookMenu::Action::Chapter1 && action <= BookMenu::Action::Chapter8)
         {
             EnterChapter(static_cast<int>(action) - static_cast<int>(BookMenu::Action::Chapter1) +
                          1);
+        }
+        else if (action == BookMenu::Action::Resume && sessionStarted)
+        {
+            screen = Screen::Playing;
+            ResetInput();
         }
         else if (action == BookMenu::Action::Exit)
         {

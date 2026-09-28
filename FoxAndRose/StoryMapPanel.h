@@ -109,6 +109,10 @@ inline void DrawStoryMapFragment(
             {
                 continue;
             }
+            if (map.At(xx, yy) == WorldTerrain::Meadow)
+            {
+                continue;
+            }
             Color color = WorldMap::Tint(map.At(xx, yy));
             color.a = 0.58f;
             Vec2 p = project(a);
@@ -123,8 +127,153 @@ inline void DrawStoryMapFragment(
             continue;
         }
         Vec2 p = project(normalized);
-        r.Ellipse(p, w * 0.013f, h * 0.019f, {0.73f, 0.59f, 0.34f, 0.8f});
-        r.Text(p.x, p.y, std::to_wstring(i + 1), {0.2f, 0.22f, 0.15f}, 0.62f, true, true);
+        if (i != 0)
+        {
+            r.Ellipse(p, w * 0.013f, h * 0.019f, {0.49f, 0.48f, 0.31f, 0.30f});
+            r.Line(
+                {p.x - w * 0.008f, p.y}, {p.x, p.y - h * 0.009f}, 1, {0.38f, 0.35f, 0.23f, 0.6f});
+            r.Line(
+                {p.x, p.y - h * 0.009f}, {p.x + w * 0.008f, p.y}, 1, {0.38f, 0.35f, 0.23f, 0.6f});
+        }
+    }
+    Color ink{0.34f, 0.28f, 0.18f, 0.48f};
+    auto stroke = [&](Vec2 a, Vec2 b, float thickness, Color color)
+    {
+        int steps = (std::max)(1,
+                               (std::min)(48,
+                                          static_cast<int>(std::ceil(
+                                              std::hypot((b.x - a.x) * w, (b.y - a.y) * h) / 3))));
+        for (int step = 0; step < steps; ++step)
+        {
+            float t = step / static_cast<float>(steps), u = (step + 1) / static_cast<float>(steps);
+            Vec2 from{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
+            Vec2 to{a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u};
+            if (StoryMapContains(polygon, from) && StoryMapContains(polygon, to))
+            {
+                r.Line(project(from), project(to), thickness, color);
+            }
+        }
+    };
+    // Soft, uneven road beds and worn edges share the parchment's warm pigments.
+    auto road = [&](const std::vector<Vec2>& points, float size)
+    {
+        for (size_t i = 1; i < points.size(); ++i)
+        {
+            Vec2 a = points[i - 1], b = points[i];
+            stroke(a, b, w * size * 0.45f * 1.4f, {0.56f, 0.43f, 0.26f, 0.10f});
+            stroke(a, b, w * size * 0.45f, {0.61f, 0.49f, 0.31f, 0.22f});
+            float dx = b.x - a.x, dy = b.y - a.y;
+            float length = std::hypot(dx, dy);
+            if (length > 0)
+            {
+                Vec2 edge{-dy / length * size * 0.42f, dx / length * size * 0.42f};
+                stroke({a.x + edge.x, a.y + edge.y},
+                       {b.x + edge.x, b.y + edge.y},
+                       0.8f,
+                       {0.37f, 0.31f, 0.21f, 0.3f});
+                stroke({a.x - edge.x, a.y - edge.y},
+                       {b.x - edge.x, b.y - edge.y},
+                       0.8f,
+                       {0.37f, 0.31f, 0.21f, 0.22f});
+            }
+        }
+    };
+    if (piece == 0)
+    {
+        // Rotate the chapter footprint 90 degrees counterclockwise before painting.
+        auto terrain = [&](float px, float py)
+        {
+            Vec2 anchor = map.regions[0];
+            return Vec2{anchor.x / WorldMap::Width + (0.022f + py * 0.0044f - 0.11f) * 0.45f,
+                        anchor.y / WorldMap::Height +
+                            (0.055f + (42 - px) * 0.006f - 0.18f) * 0.45f};
+        };
+        auto wash = [&](Vec2 p, float rx, float ry, Color color)
+        {
+            // Translucent overlapping brush dabs leave the parchment visible.
+            Vec2 v = project(p);
+            r.Ellipse(v,
+                      w * rx * 0.45f,
+                      h * ry * 0.45f,
+                      Color(color.r, color.g, color.b, color.a * 0.35f));
+            r.Ellipse(v, w * rx * 0.45f * 0.76f, h * ry * 0.45f * 0.8f, color);
+        };
+        road({terrain(9, 5), terrain(9, 19), terrain(9, 25.5f), terrain(1.6f, 25.5f)}, 0.007f);
+        road({terrain(9, 34), terrain(13, 34), terrain(13, 25.5f), terrain(9, 25.5f)}, 0.007f);
+        road({terrain(9, 19), terrain(22, 18), terrain(39, 18), terrain(39, 5)}, 0.007f);
+        road({terrain(39, 18), terrain(39, 30), terrain(39, 36)}, 0.005f);
+        auto building = [&](float px, float py, float bw, float bd, float elevation, Color roof)
+        {
+            Vec2 a = project(terrain(px + bw, py));
+            Vec2 b = project(terrain(px + bw, py + bd));
+            Vec2 c = project(terrain(px, py + bd));
+            Vec2 d = project(terrain(px, py));
+            float rise = h * elevation * 0.45f;
+            Vec2 at{a.x, a.y - rise}, bt{b.x, b.y - rise};
+            Vec2 ct{c.x, c.y - rise * 0.83f}, dt{d.x, d.y - rise};
+            r.Ellipse({(c.x + d.x) * 0.5f + 3, c.y + 2},
+                      std::abs(c.x - d.x) * 0.64f,
+                      h * 0.012f,
+                      {0.24f, 0.28f, 0.18f, 0.16f});
+            r.Quad(d, c, ct, dt, {0.42f, 0.43f, 0.31f, 0.76f});
+            r.Quad(b, c, ct, bt, {0.29f, 0.34f, 0.27f, 0.66f});
+            r.Quad(at, bt, ct, dt, roof);
+            // Broken roof lip, dark windows and hanging vegetation give small ruins volume.
+            r.Line(at, bt, 1, {0.72f, 0.66f, 0.45f, 0.65f});
+            for (int j = 1; j <= 3; ++j)
+            {
+                float t = j / 4.0f;
+                float wx = d.x + (c.x - d.x) * t, wy = d.y - rise * 0.55f;
+                r.Quad({wx - w * 0.0015f, wy},
+                       {wx + w * 0.0015f, wy - 1},
+                       {wx + w * 0.0015f, wy + rise * 0.28f},
+                       {wx - w * 0.0015f, wy + rise * 0.24f},
+                       {0.19f, 0.27f, 0.23f, 0.8f});
+                r.Line({wx + 2, wy - rise * 0.4f},
+                       {wx + 1, wy + rise * 0.3f},
+                       1.5f,
+                       {0.34f, 0.46f, 0.22f, 0.7f});
+            }
+        };
+        auto wall = [&](float ax, float ay, float bx, float by)
+        {
+            Vec2 a = project(terrain(ax, ay)), b = project(terrain(bx, by));
+            float rise = h * 0.009f * 0.45f;
+            r.Quad(a, b, {b.x, b.y - rise}, {a.x, a.y - rise}, {0.45f, 0.45f, 0.31f, 0.7f});
+            r.Line({a.x, a.y - rise}, {b.x, b.y - rise}, 1, {0.68f, 0.64f, 0.45f, 0.6f});
+        };
+        // Warehouse, then distant-to-near ruins in the rotated composition.
+        wall(31, 1, 41, 1);
+        wall(41, 1, 41, 29);
+        wall(31, 1, 31, 16);
+        wall(31, 20, 31, 29);
+        wall(31, 29, 38, 29);
+        building(34, 7, 3, 6, 0.012f, {0.64f, 0.44f, 0.25f, 0.8f});
+        building(35, 20, 5, 2, 0.010f, {0.59f, 0.42f, 0.24f, 0.8f});
+        building(34, 35, 3, 4, 0.019f, {0.58f, 0.41f, 0.26f, 0.8f});
+        building(32, 30, 2, 9, 0.021f, {0.50f, 0.42f, 0.27f, 0.8f});
+        building(24, 1, 7, 8, 0.034f, {0.52f, 0.58f, 0.40f, 0.85f});
+        building(24, 20, 7, 9, 0.024f, {0.49f, 0.55f, 0.39f, 0.85f});
+        wall(17, 1, 17, 8);
+        wall(17, 8, 24, 8);
+        building(11, 8, 6, 9, 0.030f, {0.55f, 0.58f, 0.40f, 0.85f});
+        building(1, 14, 7, 9, 0.025f, {0.55f, 0.52f, 0.36f, 0.85f});
+        wall(1, 29, 11, 29);
+        wall(1, 29, 1, 39);
+        wall(1, 39, 11, 39);
+        wall(11, 29, 11, 33);
+        wall(11, 35.5f, 11, 39);
+        building(2, 36.3f, 1.9f, 1.1f, 0.005f, {0.42f, 0.51f, 0.33f, 0.8f});
+        building(5, 36.3f, 1.9f, 1.1f, 0.005f, {0.42f, 0.51f, 0.33f, 0.8f});
+        // Small green clusters and a warm campfire provide scenery, without a pasted background.
+        for (int i = 0; i < 18; ++i)
+        {
+            Vec2 p = terrain(2.0f + (i * 19 % 38), 3.0f + (i * 11 % 33));
+            wash(p, 0.0035f, 0.006f, {0.31f, 0.44f, 0.23f, 0.45f});
+            wash({p.x - 0.001f, p.y - 0.002f}, 0.002f, 0.004f, {0.47f, 0.57f, 0.29f, 0.35f});
+        }
+        Vec2 fire = terrain(8.5f, 36.5f);
+        wash(fire, 0.003f, 0.005f, {0.86f, 0.45f, 0.16f, 0.55f});
     }
 }
 

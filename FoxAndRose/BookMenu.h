@@ -15,16 +15,13 @@ public:
         Chapter5,
         Chapter6,
         Chapter7,
-        Chapter8
+        Chapter8,
+        Resume
     };
 
     void Reset();
 
-    void OpenChapters()
-    {
-        Reset();
-        m_Open = true;
-    }
+    void OpenChapters();
 
     void Update(float dt);
     void Draw(Renderer& renderer, int width, int height, int mouseX, int mouseY) const;
