@@ -169,6 +169,8 @@
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="Actor.h" />
     <ClInclude Include="SceneGraph.h" />
+    <ClInclude Include="WorldMap.h" />
+    <ClInclude Include="Wilderness.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="BookMenu.h" />
     <ClInclude Include="InventoryPanel.h" />
