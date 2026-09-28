@@ -66,11 +66,24 @@ public:
                          DrawHud(r);
                      });
         m_RegionScene.Root()
-            .CreateChild<Actor>("UnfinishedRegion")
-            .SetDraw(ActorLayer::World,
+            .CreateChild<Actor>("RegionTerrain")
+            .SetDraw(ActorLayer::Ground,
                      [this](const Actor&, Renderer& r)
                      {
-                         DrawRegion(r);
+                         DrawRegionTerrain(r);
+                     });
+        m_RegionFox = &m_RegionScene.Root().CreateChild<Actor>("RegionFox", m_RegionPosition);
+        m_RegionFox->SetDraw(ActorLayer::World,
+                             [this](const Actor&, Renderer& r)
+                             {
+                                 DrawRegionFox(r);
+                             });
+        m_RegionScene.Root()
+            .CreateChild<Actor>("RegionHud")
+            .SetDraw(ActorLayer::Hud,
+                     [this](const Actor&, Renderer& r)
+                     {
+                         DrawRegionHud(r);
                      });
 #endif
     }
@@ -165,7 +178,11 @@ public:
         if (region)
         {
 #ifdef FAR_ACTOR_SCENE
-            m_RegionScene.Draw(r, ActorLayer::World);
+            m_RegionFox->SetWorldPosition(m_RegionPosition);
+            r.DrawScene(m_RegionScene,
+                        {m_RegionPosition, width, height, m_Scale},
+                        time,
+                        SceneOrdering::Depth);
 #else
             DrawRegion(r);
 #endif
@@ -240,6 +257,7 @@ private:
 #ifdef FAR_ACTOR_SCENE
     SceneGraph m_Scene, m_RegionScene;
     Actor* m_Fox = nullptr;
+    Actor* m_RegionFox = nullptr;
 #endif
     static bool HasObject(int x, int y, WorldTerrain kind)
     {
@@ -364,9 +382,8 @@ private:
                0.75f);
     }
 
-    void DrawRegion(Renderer& r)
+    void DrawRegionTerrain(Renderer& r)
     {
-        r.Begin(time);
         for (int y = 0; y < 17; ++y)
         {
             for (int x = 0; x < 17; ++x)
@@ -374,9 +391,16 @@ private:
                 Tile(r, x, y, {0.34f, 0.39f, 0.28f});
             }
         }
+    }
+
+    void DrawRegionFox(Renderer& r)
+    {
         r.Character(
             Project(m_RegionPosition), 0.76f, facing, moving ? 1 + int(time * 9) % 7 : 0, false);
-        r.FinishWorld(time);
+    }
+
+    void DrawRegionHud(Renderer& r)
+    {
         r.Text(m_Width * 0.5f,
                40,
                L"챕터 " + std::to_wstring(region),
@@ -413,6 +437,15 @@ private:
                    0.8f,
                    true);
         }
+    }
+
+    void DrawRegion(Renderer& r)
+    {
+        r.Begin(time);
+        DrawRegionTerrain(r);
+        DrawRegionFox(r);
+        r.FinishWorld(time);
+        DrawRegionHud(r);
         r.Flush();
     }
 };
