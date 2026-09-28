@@ -279,13 +279,16 @@ private:
         return s.x > -120 && s.x < m_Width + 120 && s.y > -80 && s.y < m_Height + 160;
     }
 
-    void Tile(Renderer& r, int x, int y, Color color)
+    void Tile(Renderer& r, int x, int y, Color color, int material = 0)
     {
-        r.Quad(Project({float(x), float(y)}),
-               Project({x + 1.0f, float(y)}),
-               Project({x + 1.0f, y + 1.0f}),
-               Project({float(x), y + 1.0f}),
-               color);
+        r.Surface(Project({float(x), float(y)}),
+                  Project({x + 1.0f, float(y)}),
+                  Project({x + 1.0f, y + 1.0f}),
+                  Project({float(x), y + 1.0f}),
+                  color,
+                  material,
+                  1,
+                  1);
     }
 
     void DrawTerrain(Renderer& r)
@@ -303,7 +306,7 @@ private:
                 float variation = ((x * 17 + y * 31) % 7) * 0.008f;
                 color.r += variation;
                 color.g += variation;
-                Tile(r, x, y, color);
+                Tile(r, x, y, color, map.At(x, y) == WorldTerrain::River ? 7 : 0);
             }
         }
     }
