@@ -182,7 +182,7 @@ const wchar_t* Chapter1::Objective() const
     case Quest::Collecting:
         return L"WASD 이동 · 서북쪽 생필품과 동쪽 건물의 식료품을 F로 회수";
     case Quest::Returning:
-        return L"물자를 챙겼다. 식료품점 출입구 쪽을 지나 거점으로 돌아가자.";
+        return L"물자를 챙겼다. 거점으로 돌아가자.";
     case Quest::FollowingSound:
         return L"통로에서 들려오는 소리를 따라가 F로 크리처를 살펴보세요.";
     case Quest::InspectingMap:
@@ -209,11 +209,13 @@ void Chapter1::Interact()
         Notify(L"물자를 보관했습니다. 장미에게 발견한 일을 이야기하세요.");
         break;
     case 1:
+        m_SuppliesCollectedLast = false;
         m_HasFood = true;
         m_InventoryUnlocked = true;
         Notify(L"보존식 묶음을 챙겼습니다.");
         break;
     case 2:
+        m_SuppliesCollectedLast = m_HasFood;
         m_HasSupplies = true;
         m_InventoryUnlocked = true;
         Notify(L"생필품 묶음을 챙겼습니다.");
@@ -292,13 +294,17 @@ void Chapter1::AdvanceDialogue()
 
 void Chapter1::UpdateStory(float dt)
 {
-    // Both exits belong to the food store; collecting the western supplies last
-    // requires returning through this area rather than firing the scene remotely.
+    // Use the departure route of the last supply pickup.
     bool nearWestExit =
         m_Player.x > 29.5f && m_Player.x < 32.5f && m_Player.y > 16 && m_Player.y < 20;
     bool nearSouthExit =
         m_Player.x > 37.5f && m_Player.x < 40.5f && m_Player.y > 27.5f && m_Player.y < 30.5f;
-    if (!DialogueActive() && m_Quest == Quest::Returning && (nearWestExit || nearSouthExit))
+    // The western route passes between buildings at x=1..8 and x=11..17.
+    bool nearSuppliesExit =
+        m_Player.x >= 8 && m_Player.x <= 11 && m_Player.y >= 13 && m_Player.y <= 18;
+    bool leavingSupplies =
+        m_SuppliesCollectedLast ? nearSuppliesExit : (nearWestExit || nearSouthExit);
+    if (!DialogueActive() && m_Quest == Quest::Returning && leavingSupplies)
     {
         m_Quest = Quest::FollowingSound;
         StartDialogue(Dialogue::Sound);

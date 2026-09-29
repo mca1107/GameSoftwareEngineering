@@ -43,7 +43,13 @@ void Chapter1::UpdateCreatures(float dt)
         (m_Player.x >= 29.5f && m_Player.x <= 41 && m_Player.y >= 16 && m_Player.y <= 20) ||
         (m_Player.x >= 37.5f && m_Player.x <= 40.5f && m_Player.y >= 27 && m_Player.y <= 31) ||
         (m_Player.x > 31.4f && m_Player.x < 40.6f && m_Player.y > 1.4f && m_Player.y < 28.6f);
-    if ((visible || enteringStore) && !m_EncounterSeen && !DialogueActive())
+    // West and south approaches cover both supply routes. Include the western
+    // pickup area so a detour around the far building cannot skip the introduction.
+    bool westernApproach = m_Player.x >= 1 && m_Player.x < 17 && m_Player.y >= 1 && m_Player.y < 14;
+    bool southernApproach =
+        m_Player.x >= 17 && m_Player.x <= 24 && m_Player.y >= 8 && m_Player.y <= 20;
+    if ((westernApproach || southernApproach || enteringStore) && !m_EncounterSeen &&
+        !DialogueActive())
     {
         m_EncounterSeen = true;
         StartDialogue(Dialogue::Observation);

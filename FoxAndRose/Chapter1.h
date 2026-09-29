@@ -205,6 +205,7 @@ private:
     void DrawEffects(Renderer& r);
     Quest m_Quest = Quest::NotAccepted;
     bool m_HasFood = false, m_HasSupplies = false, m_Moved = false;
+    bool m_SuppliesCollectedLast = false;
     bool m_EncounterSeen = false;
     float m_Elapsed = 0, m_ToastTime = 8, m_Idle = 0, m_Walk = 0;
     std::wstring m_Toast = L"장미와 함께 지내는 거점 · 오늘의 물자를 준비하세요.";

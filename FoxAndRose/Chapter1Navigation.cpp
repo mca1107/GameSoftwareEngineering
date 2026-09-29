@@ -19,7 +19,9 @@ Vec2 Chapter1::TargetRadii(int target, float expansion) const
     }
     else if (target == 3)
     {
-        body = {10, 4};
+        // Keep the shared marker/interaction ellipse outside the combined
+        // player (0.28) and Rose (0.37) collision radii in every direction.
+        body = {24, 12};
     }
     else if (target == 4)
     {
