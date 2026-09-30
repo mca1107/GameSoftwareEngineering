@@ -278,7 +278,7 @@ public:
                     DrawObject(r, o);
                     return;
                 }
-                items.push_back({o.p, 0, id, o.p.x + o.p.y + (o.w + o.d) * 0.5f});
+                items.push_back({o.p, 0, id, o.p.x + o.p.y + (o.solid ? (o.w + o.d) * 0.5f : 0)});
             });
         for (int i = 0; i < 8; ++i)
             if (Visible(map.regions[i]))
@@ -493,7 +493,9 @@ private:
             {
                 if (!Visible({float(x), float(y)}, 50))
                     continue;
-                Color c = WorldMap::Tint(map.At(x, y));
+                auto terrain = map.At(x, y);
+                Color c =
+                    WorldMap::Tint(terrain == WorldTerrain::Rock ? WorldTerrain::Meadow : terrain);
                 float v = ((x * 17 + y * 31) % 7) * 0.005f;
                 c.r += v;
                 c.g += v;

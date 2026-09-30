@@ -146,6 +146,8 @@ struct WorldMap
         {
         case WorldTerrain::Forest:
             return {0.25f, 0.34f, 0.23f};
+        case WorldTerrain::Rock:
+            return {0.43f, 0.45f, 0.42f};
         case WorldTerrain::River:
             return {0.24f, 0.45f, 0.51f};
         case WorldTerrain::Ruin:
