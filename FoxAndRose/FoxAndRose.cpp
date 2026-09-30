@@ -92,9 +92,10 @@ InventoryStatus CurrentStatus()
     return chapter2 ? chapter2->Status() : chapter1 ? chapter1->Status() : wilderness->Status();
 }
 
-void EnterChapter(int chapter)
+void EnterChapter(int chapter, bool debugEntry = false)
 {
-    if (sessionStarted && !Journey().CanLeave() && Journey().activeRegion != chapter)
+    if (sessionStarted && !Journey().CanLeave() && Journey().activeRegion != chapter &&
+        !(debugEntry && DebugChapterBookmarks && !Journey().Visited(chapter)))
     {
         return;
     }
@@ -115,11 +116,6 @@ void EnterChapter(int chapter)
     if (chapter == 1)
     {
         chapter1.reset(new Chapter1());
-    }
-    else if (chapter == 2)
-    {
-        chapter2.reset(new Chapter2());
-        chapter2->CarryStoryMap(Journey().mapPieces);
     }
     else
     {
@@ -207,6 +203,11 @@ void KeyDown(unsigned char key, int, int)
     keys[key] = true;
     if (key == 'e' && (screen == Screen::Playing || screen == Screen::Inventory))
     {
+        if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness &&
+            wilderness->DialogueActive())
+        {
+            return;
+        }
         if (screen == Screen::Playing && chapter1)
         {
             if (!chapter1->CanOpenInventory())
@@ -254,8 +255,16 @@ void KeyDown(unsigned char key, int, int)
     }
     if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness && key == 'f')
     {
+        if (!wilderness->CanAct())
+        {
+            return;
+        }
         if (wilderness->region == 0)
         {
+            if (wilderness->Interact())
+            {
+                return;
+            }
             int chapter = wilderness->NearbyRegion();
             if (chapter > 0)
             {
@@ -267,6 +276,10 @@ void KeyDown(unsigned char key, int, int)
             wilderness->ReturnToField(Journey().activeRegion);
             Journey().activeRegion = 0;
         }
+    }
+    if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness && key == 'h')
+    {
+        wilderness->Heal();
     }
     if (screen == Screen::Playing && chapter1 && key == 'f')
     {
@@ -306,6 +319,14 @@ void Mouse(int button, int state, int x, int y)
         }
         return;
     }
+    if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness)
+    {
+        if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON)
+        {
+            wilderness->Click(button == GLUT_RIGHT_BUTTON, x, y);
+        }
+        return;
+    }
     if (screen == Screen::Playing && chapter2)
     {
         if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON)
@@ -324,7 +345,8 @@ void Mouse(int button, int state, int x, int y)
         if (action >= BookMenu::Action::Chapter1 && action <= BookMenu::Action::Chapter8)
         {
             EnterChapter(static_cast<int>(action) - static_cast<int>(BookMenu::Action::Chapter1) +
-                         1);
+                             1,
+                         sessionStarted);
         }
         else if (action == BookMenu::Action::Resume && sessionStarted)
         {

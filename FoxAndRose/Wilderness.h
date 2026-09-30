@@ -1,5 +1,6 @@
 #pragma once
 #include "WorldMap.h"
+#include "FieldCombat.h"
 #include "InventoryPanel.h"
 #ifdef FAR_ACTOR_SCENE
 #include "SceneGraph.h"
@@ -26,22 +27,16 @@ public:
                          DrawTerrain(r);
                      });
         const auto& map = SharedWorldMap();
-        for (int y = 1; y < WorldMap::Height - 1; ++y)
+        for (const auto& object : map.objects)
         {
-            for (int x = 1; x < WorldMap::Width - 1; ++x)
-            {
-                auto kind = map.At(x, y);
-                if (HasObject(x, y, kind))
-                {
-                    auto& actor =
-                        m_Scene.Root().CreateChild<Actor>("FieldScenery", Vec2{x + 0.5f, y + 0.5f});
-                    actor.SetDraw(ActorLayer::World,
-                                  [this, kind](const Actor& a, Renderer& r)
-                                  {
-                                      DrawObject(r, a.WorldPosition(), kind);
-                                  });
-                }
-            }
+            auto& actor = m_Scene.Root().CreateChild<SceneryActor>(object);
+            actor.SetDraw(object.shape == FieldShape::Floor ? ActorLayer::Ground
+                                                            : ActorLayer::World,
+                          [this](const Actor& a, Renderer& r)
+                          {
+                              DrawObject(r, static_cast<const SceneryActor&>(a).object);
+                          });
+            m_Scenery.push_back(&actor);
         }
         for (int i = 0; i < 8; ++i)
         {
@@ -58,6 +53,12 @@ public:
                        {
                            DrawFox(r);
                        });
+        m_Combat.Initialize(m_Scene,
+                            [this](const FieldCombat::Unit& u, Renderer& r)
+                            {
+                                m_Combat.DrawUnit(
+                                    r, u, Project(u.LocalPosition()), m_Scale / 28, position);
+                            });
         m_Scene.Root()
             .CreateChild<Actor>("FieldHud")
             .SetDraw(ActorLayer::Hud,
@@ -85,75 +86,126 @@ public:
                      {
                          DrawRegionHud(r);
                      });
+#else
+        m_Combat.Initialize();
 #endif
+        Reveal();
     }
 
     InventoryStatus Status() const
     {
-        InventoryStatus status;
-        status.mapPieces = Journey().mapPieces;
-        status.showSampleEffect = false;
-        return status;
+        return m_Combat.Status();
+    }
+
+    bool DialogueActive() const
+    {
+        return !region && m_IntroPage >= 0 && m_IntroPage < 3;
+    }
+
+    void AdvanceDialogue()
+    {
+        if (DialogueActive())
+            ++m_IntroPage;
+    }
+
+    void Click(bool ranged, int x, int y)
+    {
+        if (region)
+            return;
+        if (DialogueActive())
+        {
+            if (!ranged)
+                AdvanceDialogue();
+            return;
+        }
+        if (m_Combat.stats.hp <= 0)
+        {
+            if (!ranged && x >= m_Width / 2 - 140 && x <= m_Width / 2 + 140 &&
+                y >= m_Height / 2 + 15 && y <= m_Height / 2 + 65)
+            {
+                m_Combat.Respawn(position);
+                Reveal();
+            }
+            return;
+        }
+        float sx = (x - m_Width * 0.5f) / m_Scale, sy = (y - m_Height * 0.53f) / m_Scale;
+        Vec2 target{position.x + sy + sx * 0.5f, position.y + sy - sx * 0.5f};
+        for (const auto* u : m_Combat.units)
+        {
+            if (!u->active || u->kind != FieldCombat::Kind::Enemy)
+                continue;
+            Vec2 s = Project(u->LocalPosition());
+            if (std::abs(x - s.x) < 22 * m_Scale / 28 && y > s.y - 50 * m_Scale / 28 && y < s.y + 5)
+            {
+                target = u->LocalPosition();
+                break;
+            }
+        }
+        m_Combat.Attack(position, target, ranged);
+    }
+
+    bool Interact()
+    {
+        return !region && !DialogueActive() && m_Combat.Interact(position);
+    }
+
+    void Heal()
+    {
+        if (!region && !DialogueActive())
+            m_Combat.Heal();
+    }
+
+    bool CanAct() const
+    {
+        return !DialogueActive() && (region || m_Combat.stats.hp > 0);
     }
 
     void Update(float dt, const bool* keys)
     {
-        if (Journey().ending != JourneyEnding::None)
-        {
+#ifdef FAR_ACTOR_SCENE
+        ProfileScope profile(ProfileMetric::Chapter2Update);
+#endif
+        if (Journey().ending != JourneyEnding::None || !CanAct())
             return;
-        }
-        dt = (std::min)(dt, 0.05f);
+        dt = (std::max)(0.0f, (std::min)(dt, 0.05f));
         time += dt;
         float x = (keys['d'] ? 1.0f : 0) - (keys['a'] ? 1.0f : 0);
         float y = (keys['s'] ? 1.0f : 0) - (keys['w'] ? 1.0f : 0);
         moving = x != 0 || y != 0;
-        if (!moving)
+        if (moving)
         {
-            return;
-        }
-        facing = x < 0 ? 1 : x > 0 ? 2 : y < 0 ? 3 : 0;
-        Vec2 delta{(x + y) * 0.7071f * 7 * dt, (y - x) * 0.7071f * 7 * dt};
-        Vec2& p = region ? m_RegionPosition : position;
-        auto valid = [&](Vec2 at)
-        {
+            facing = x < 0 ? 1 : x > 0 ? 2 : y < 0 ? 3 : 0;
+            Vec2 delta{x + 2 * y, 2 * y - x};
+            float length = WorldMap::Distance({}, delta);
+            delta.x *= 7 * dt / length;
+            delta.y *= 7 * dt / length;
             if (region)
             {
-                return at.x >= 1 && at.y >= 1 && at.x <= 15 && at.y <= 15;
+                m_RegionPosition.x =
+                    (std::max)(1.0f, (std::min)(15.0f, m_RegionPosition.x + delta.x));
+                m_RegionPosition.y =
+                    (std::max)(1.0f, (std::min)(15.0f, m_RegionPosition.y + delta.y));
             }
-            for (Vec2 offset :
-                 {Vec2{-0.2f, -0.2f}, Vec2{0.2f, -0.2f}, Vec2{-0.2f, 0.2f}, Vec2{0.2f, 0.2f}})
+            else
             {
-                if (!SharedWorldMap().Walkable({at.x + offset.x, at.y + offset.y}))
-                {
-                    return false;
-                }
+                Vec2 before = position;
+                SharedWorldMap().Move(position, delta);
+                moving = WorldMap::Distance(before, position) > 0.0001f;
+                Reveal();
             }
-            return true;
-        };
-        if (valid({p.x + delta.x, p.y}))
-        {
-            p.x += delta.x;
         }
-        if (valid({p.x, p.y + delta.y}))
-        {
-            p.y += delta.y;
-        }
+        if (!region)
+            m_Combat.Update(dt, position, time);
     }
 
     int NearbyRegion() const
     {
-        if (region)
-        {
+        if (region || !CanAct())
             return -1;
-        }
         const auto& locations = SharedWorldMap().regions;
         for (int i = 0; i < 8; ++i)
-        {
             if (WorldMap::Distance(position, locations[i]) < 2.4f)
-            {
                 return i + 1;
-            }
-        }
         return -1;
     }
 
@@ -168,6 +220,13 @@ public:
         region = 0;
         position = SharedWorldMap().regions[chapter - 1];
         position.y += 2.5f;
+        if (chapter == 1 && !m_IntroShown)
+        {
+            m_IntroShown = true;
+            m_IntroPage = 0;
+            moving = false;
+        }
+        Reveal();
     }
 
     void Draw(Renderer& r, int width, int height)
@@ -190,7 +249,11 @@ public:
         }
 #ifdef FAR_ACTOR_SCENE
         m_Fox->SetWorldPosition(position);
-        r.DrawScene(m_Scene, {position, width, height, m_Scale}, time, SceneOrdering::Depth);
+        for (auto* a : m_Scenery)
+            a->SetVisible(Visible(a->WorldPosition(), 240));
+        for (auto* u : m_Combat.units)
+            u->SetVisible(u->active && Visible(u->LocalPosition()));
+        r.DrawScene(m_Scene, {position, width, height, m_Scale}, time, SceneOrdering::Footprint);
 #else
         r.Begin(time);
         DrawTerrain(r);
@@ -198,51 +261,132 @@ public:
         struct Item
         {
             Vec2 p;
-            WorldTerrain kind;
-            int chapter;
+            int kind, index;
+            float depth;
         };
 
         std::vector<Item> items;
         const auto& map = SharedWorldMap();
-        for (int y = 1; y < WorldMap::Height - 1; ++y)
-        {
-            for (int x = 1; x < WorldMap::Width - 1; ++x)
+        ForNearbyObjects(
+            [&](int id)
             {
-                Vec2 p{x + 0.5f, y + 0.5f};
-                if (Visible(p) && HasObject(x, y, map.At(x, y)))
+                const auto& o = map.objects[id];
+                if (!Visible(o.p, 240))
+                    return;
+                if (o.shape == FieldShape::Floor)
                 {
-                    items.push_back({p, map.At(x, y), -1});
+                    DrawObject(r, o);
+                    return;
                 }
-            }
-        }
+                items.push_back({o.p, 0, id, o.p.x + o.p.y + (o.w + o.d) * 0.5f});
+            });
         for (int i = 0; i < 8; ++i)
-        {
             if (Visible(map.regions[i]))
-            {
-                items.push_back({map.regions[i], WorldTerrain::Road, i});
-            }
+                items.push_back({map.regions[i], 1, i, map.regions[i].x + map.regions[i].y});
+        for (int i = 0; i < int(m_Combat.units.size()); ++i)
+        {
+            const auto& u = *m_Combat.units[i];
+            if (u.active && Visible(u.LocalPosition()))
+                items.push_back(
+                    {u.LocalPosition(), 2, i, u.LocalPosition().x + u.LocalPosition().y});
         }
-        items.push_back({position, WorldTerrain::Meadow, -2});
+        items.push_back({position, 3, 0, position.x + position.y});
         std::stable_sort(items.begin(),
                          items.end(),
                          [](const Item& a, const Item& b)
                          {
-                             return a.p.x + a.p.y < b.p.x + b.p.y;
+                             return a.depth < b.depth;
                          });
+
+        struct Bounds
+        {
+            float left, top, right, bottom;
+            float screenLeft, screenTop, screenRight, screenBottom;
+            bool solid;
+        };
+
+        std::vector<Bounds> bounds;
         for (const auto& item : items)
         {
-            if (item.chapter == -2)
+            if (item.kind == 0 && map.objects[item.index].solid)
             {
-                DrawFox(r);
-            }
-            else if (item.chapter >= 0)
-            {
-                DrawEntrance(r, item.chapter);
+                const auto& o = map.objects[item.index];
+                bounds.push_back({o.p.x,
+                                  o.p.y,
+                                  o.p.x + o.w,
+                                  o.p.y + o.d,
+                                  Project({o.p.x, o.p.y + o.d}).x - 6,
+                                  Project(o.p, o.h).y - 16,
+                                  Project({o.p.x + o.w, o.p.y}).x + 6,
+                                  Project({o.p.x + o.w, o.p.y + o.d}).y + 6,
+                                  true});
             }
             else
             {
-                DrawObject(r, item.p, item.kind);
+                Vec2 p = Project(item.p);
+                bounds.push_back({item.p.x,
+                                  item.p.y,
+                                  item.p.x,
+                                  item.p.y,
+                                  p.x - 40 * m_Scale / 30,
+                                  p.y - 100 * m_Scale / 30,
+                                  p.x + 40 * m_Scale / 30,
+                                  p.y + 12,
+                                  false});
             }
+        }
+        std::vector<std::vector<size_t>> after(items.size());
+        std::vector<int> incoming(items.size(), 0);
+        for (size_t i = 0; i < items.size(); ++i)
+            for (size_t j = i + 1; j < items.size(); ++j)
+            {
+                const auto& a = bounds[i];
+                const auto& b = bounds[j];
+                if ((!a.solid && !b.solid) || a.screenRight < b.screenLeft ||
+                    b.screenRight < a.screenLeft || a.screenBottom < b.screenTop ||
+                    b.screenBottom < a.screenTop)
+                    continue;
+                bool aBehind = a.right <= b.left || a.bottom <= b.top;
+                bool bBehind = b.right <= a.left || b.bottom <= a.top;
+                if (aBehind == bBehind)
+                    continue;
+                size_t first = aBehind ? i : j, second = aBehind ? j : i;
+                after[first].push_back(second);
+                ++incoming[second];
+            }
+        std::priority_queue<size_t, std::vector<size_t>, std::greater<size_t>> ready;
+        std::vector<bool> drawn(items.size(), false);
+        for (size_t i = 0; i < items.size(); ++i)
+            if (!incoming[i])
+                ready.push(i);
+        size_t fallback = 0;
+        for (size_t count = 0; count < items.size();)
+        {
+            if (ready.empty())
+            {
+                while (fallback < items.size() && drawn[fallback])
+                    ++fallback;
+                ready.push(fallback);
+            }
+            size_t index = ready.top();
+            ready.pop();
+            if (drawn[index])
+                continue;
+            drawn[index] = true;
+            ++count;
+            for (size_t next : after[index])
+                if (--incoming[next] == 0 && !drawn[next])
+                    ready.push(next);
+            const auto& item = items[index];
+            if (item.kind == 0)
+                DrawObject(r, map.objects[item.index]);
+            else if (item.kind == 1)
+                DrawEntrance(r, item.index);
+            else if (item.kind == 2)
+                m_Combat.DrawUnit(
+                    r, *m_Combat.units[item.index], Project(item.p), m_Scale / 28, position);
+            else
+                DrawFox(r);
         }
         r.FinishWorld(time);
         DrawHud(r);
@@ -254,29 +398,71 @@ private:
     int m_Width = 1280, m_Height = 800;
     float m_Scale = 28;
     Vec2 m_RegionPosition{8, 12};
+    FieldCombat m_Combat;
+    std::array<bool, WorldMap::Width * WorldMap::Height> m_Explored{};
+    bool m_IntroShown = false;
+    int m_IntroPage = -1;
 #ifdef FAR_ACTOR_SCENE
+    struct SceneryActor : Actor
+    {
+        const FieldObject& object;
+
+        explicit SceneryActor(const FieldObject& o) : Actor("FieldScenery", o.p), object(o)
+        {
+        }
+
+        RenderFootprint Footprint() const override
+        {
+            return {object.w, object.d, object.h, object.solid};
+        }
+    };
+
     SceneGraph m_Scene, m_RegionScene;
+    std::vector<SceneryActor*> m_Scenery;
     Actor* m_Fox = nullptr;
     Actor* m_RegionFox = nullptr;
 #endif
-    static bool HasObject(int x, int y, WorldTerrain kind)
+
+    void Reveal()
     {
-        return (kind == WorldTerrain::Forest && (x * 7 + y * 11) % 9 == 0) ||
-               ((kind == WorldTerrain::Rock || kind == WorldTerrain::Ruin) && x % 2 == 0 &&
-                y % 2 == 0);
+        for (int y = (std::max)(0, int(position.y) - 12);
+             y <= (std::min)(WorldMap::Height - 1, int(position.y) + 12);
+             ++y)
+            for (int x = (std::max)(0, int(position.x) - 12);
+                 x <= (std::min)(WorldMap::Width - 1, int(position.x) + 12);
+                 ++x)
+                if (WorldMap::Distance(position, {x + 0.5f, y + 0.5f}) <= 12)
+                    m_Explored[y * WorldMap::Width + x] = true;
     }
 
-    Vec2 Project(Vec2 p) const
+    template <class F> void ForNearbyObjects(F action) const
+    {
+        const auto& map = SharedWorldMap();
+        int radius = int((m_Width * 0.5f + m_Height + 280) / m_Scale) + 2;
+        int left = (std::max)(0, (int(position.x) - radius) / WorldMap::BucketSize);
+        int right =
+            (std::min)(WorldMap::Columns - 1, (int(position.x) + radius) / WorldMap::BucketSize);
+        int top = (std::max)(0, (int(position.y) - radius) / WorldMap::BucketSize);
+        int bottom =
+            (std::min)(WorldMap::Rows - 1, (int(position.y) + radius) / WorldMap::BucketSize);
+        for (int y = top; y <= bottom; ++y)
+            for (int x = left; x <= right; ++x)
+                for (int id : map.buckets[y * WorldMap::Columns + x])
+                    action(id);
+    }
+
+    Vec2 Project(Vec2 p, float z = 0) const
     {
         Vec2 camera = region ? m_RegionPosition : position;
         float x = p.x - camera.x, y = p.y - camera.y;
-        return {m_Width * 0.5f + (x - y) * m_Scale, m_Height * 0.53f + (x + y) * m_Scale * 0.5f};
+        return {m_Width * 0.5f + (x - y) * m_Scale,
+                m_Height * 0.53f + (x + y) * m_Scale * 0.5f - z * m_Scale};
     }
 
-    bool Visible(Vec2 p) const
+    bool Visible(Vec2 p, float margin = 120) const
     {
         Vec2 s = Project(p);
-        return s.x > -120 && s.x < m_Width + 120 && s.y > -80 && s.y < m_Height + 160;
+        return s.x > -margin && s.x < m_Width + margin && s.y > -margin && s.y < m_Height + margin;
     }
 
     void Tile(Renderer& r, int x, int y, Color color, int material = 0)
@@ -293,96 +479,358 @@ private:
 
     void DrawTerrain(Renderer& r)
     {
+#ifdef FAR_ACTOR_SCENE
+        ProfileScope profile(ProfileMetric::Chapter2Terrain);
+#endif
         const auto& map = SharedWorldMap();
-        for (int y = 0; y < WorldMap::Height; ++y)
-        {
-            for (int x = 0; x < WorldMap::Width; ++x)
+        int radius = int((m_Width * 0.5f + m_Height + 100) / m_Scale) + 2;
+        for (int y = (std::max)(0, int(position.y) - radius);
+             y < (std::min)(WorldMap::Height, int(position.y) + radius);
+             ++y)
+            for (int x = (std::max)(0, int(position.x) - radius);
+                 x < (std::min)(WorldMap::Width, int(position.x) + radius);
+                 ++x)
             {
-                if (!Visible({float(x), float(y)}))
-                {
+                if (!Visible({float(x), float(y)}, 50))
                     continue;
+                Color c = WorldMap::Tint(map.At(x, y));
+                float v = ((x * 17 + y * 31) % 7) * 0.005f;
+                c.r += v;
+                c.g += v;
+                Tile(r, x, y, c, map.At(x, y) == WorldTerrain::River ? 7 : 0);
+                if (map.At(x, y) == WorldTerrain::Road && (x * 13 + y * 7) % 11 == 0)
+                {
+                    Vec2 p = Project({x + 0.5f, y + 0.5f});
+                    r.Ellipse(p, 9, 3, {0.27f, 0.30f, 0.22f, 0.32f});
                 }
-                Color color = WorldMap::Tint(map.At(x, y));
-                float variation = ((x * 17 + y * 31) % 7) * 0.008f;
-                color.r += variation;
-                color.g += variation;
-                Tile(r, x, y, color, map.At(x, y) == WorldTerrain::River ? 7 : 0);
             }
-        }
     }
 
-    void DrawObject(Renderer& r, Vec2 p, WorldTerrain kind)
+    void Block(Renderer& r,
+               Vec2 p,
+               float w,
+               float d,
+               float h,
+               Color c,
+               bool ruined = false,
+               unsigned v = 0)
     {
-        Vec2 s = Project(p);
-        float scale = m_Scale / 28;
-        if (kind == WorldTerrain::Forest)
+        Vec2 a = Project(p, h), b = Project({p.x + w, p.y}, h), e = Project({p.x + w, p.y + d}, h),
+             f = Project({p.x, p.y + d}, h);
+        Vec2 bg = Project({p.x + w, p.y}), eg = Project({p.x + w, p.y + d}),
+             fg = Project({p.x, p.y + d});
+        r.Surface(b, bg, eg, e, {c.r * 0.72f, c.g * 0.75f, c.b * 0.72f}, 2, d, h);
+        r.Surface(f, e, eg, fg, c, 2, w, h);
+        r.Surface(a, b, e, f, {c.r * 1.12f, c.g * 1.1f, c.b * 1.08f}, 2, w, d);
+        if (!ruined)
+            return;
+        // Broken windows and ivy adhere to each wall's world coordinates.
+        auto window = [&](Vec2 at, bool east, float length)
         {
-            r.Line(s, {s.x, s.y - 45 * scale}, 5 * scale, {0.27f, 0.22f, 0.15f});
-            r.Ellipse({s.x, s.y - 45 * scale}, 19 * scale, 27 * scale, {0.18f, 0.30f, 0.20f});
-            r.Ellipse(
-                {s.x - 5 * scale, s.y - 54 * scale}, 13 * scale, 18 * scale, {0.29f, 0.40f, 0.24f});
+            Vec2 end = east ? Vec2{at.x, at.y + length} : Vec2{at.x + length, at.y};
+            float top = h * 0.76f, bottom = h * 0.4f;
+            r.Quad(Project(at, top),
+                   Project(end, top),
+                   Project(end, bottom),
+                   Project(at, bottom),
+                   {0.045f, 0.08f, 0.075f});
+            r.Triangle(
+                Project(at, bottom),
+                Project(end, bottom),
+                Project(east ? Vec2{at.x, at.y + length * 0.3f} : Vec2{at.x + length * 0.3f, at.y},
+                        bottom + 0.28f),
+                {0.30f, 0.43f, 0.39f});
+            r.Line(Project(at, top), Project(at, top - 0.18f), 1, {0.63f, 0.64f, 0.5f});
+        };
+        if (h > 1.8f)
+        {
+            for (float x = 0.55f; x < w - 0.6f; x += 1.2f)
+                window({p.x + x, p.y + d + 0.005f}, false, 0.58f);
+            for (float y = 0.55f; y < d - 0.6f; y += 1.2f)
+                window({p.x + w + 0.005f, p.y + y}, true, 0.58f);
         }
+        for (int i = 0; i < 4; ++i)
+        {
+            float x = p.x + w * (0.12f + 0.22f * i);
+            Vec2 top = Project({x, p.y + d + 0.015f}, h),
+                 end = Project({x + 0.12f, p.y + d + 0.015f}, h * 0.38f);
+            r.Line(top, end, 1.5f, {0.23f, 0.31f, 0.17f});
+            for (int leaf = 0; leaf < 4; ++leaf)
+            {
+                float t = leaf / 4.0f;
+                r.Ellipse({top.x + (end.x - top.x) * t + (leaf % 2 ? 3 : -3),
+                           top.y + (end.y - top.y) * t},
+                          3 * m_Scale / 28,
+                          2 * m_Scale / 28,
+                          {0.27f, 0.37f, 0.21f});
+            }
+        }
+        // Uneven missing parapets, exposed slabs and deep fractures.
+        r.Triangle(a,
+                   {a.x + (b.x - a.x) * 0.28f, a.y + (b.y - a.y) * 0.28f},
+                   {a.x + (e.x - a.x) * 0.2f, a.y + (e.y - a.y) * 0.2f},
+                   {0.14f, 0.18f, 0.15f});
+        for (int i = 0; i < 3; ++i)
+        {
+            float t = 0.2f + i * 0.27f;
+            Vec2 crack{f.x + (e.x - f.x) * t, f.y + (e.y - f.y) * t};
+            r.Line(crack, {crack.x - 4, crack.y + h * m_Scale * 0.4f}, 1, {0.16f, 0.21f, 0.18f});
+        }
+        for (int i = 0; i < 3; ++i)
+            r.DrawModel(Renderer::Model::Stone,
+                        Project({p.x + w * (i + 0.5f) / 3, p.y + d + 0.1f}),
+                        m_Scale / 28 * (0.3f + ((v + i) % 3) * 0.12f));
+    }
+
+    void DrawObject(Renderer& r, const FieldObject& o)
+    {
+        Vec2 s = Project(o.p);
+        float scale = m_Scale / 28;
+        unsigned v = o.variation;
+        if (o.shape == FieldShape::Pine || o.shape == FieldShape::RoundTree)
+        {
+            r.Ellipse({s.x + 8 * scale, s.y + 3 * scale},
+                      20 * scale,
+                      8 * scale,
+                      {0.025f, 0.045f, 0.03f, 0.25f});
+            r.Line(s, {s.x, s.y - o.h * m_Scale * 0.8f}, 5 * scale, {0.29f, 0.24f, 0.17f});
+            float h = o.h * m_Scale;
+            if (o.shape == FieldShape::Pine)
+            {
+                for (int layer = 0; layer < 3; ++layer)
+                {
+                    float half = (26 - layer * 5) * scale, top = s.y - h + layer * 16 * scale,
+                          bottom = top + 38 * scale;
+                    r.Triangle({s.x, top},
+                               {s.x - half, bottom},
+                               {s.x + half, bottom},
+                               {0.13f + layer * 0.025f, 0.26f + layer * 0.025f, 0.17f});
+                    r.Triangle({s.x, top},
+                               {s.x - half, bottom},
+                               {s.x - 2 * scale, bottom},
+                               {0.22f, 0.35f + layer * 0.012f, 0.21f});
+                }
+            }
+            else
+            {
+                r.Ellipse({s.x, s.y - h * 0.66f}, 29 * scale, 27 * scale, {0.14f, 0.27f, 0.18f});
+                r.Ellipse({s.x - 12 * scale, s.y - h * 0.81f},
+                          20 * scale,
+                          21 * scale,
+                          {0.24f, 0.36f, 0.21f});
+                r.Ellipse({s.x + 10 * scale, s.y - h * 0.84f},
+                          23 * scale,
+                          22 * scale,
+                          {0.29f, 0.40f, 0.23f});
+                r.Ellipse({s.x + 2 * scale, s.y - h * 0.96f},
+                          19 * scale,
+                          15 * scale,
+                          {0.34f, 0.43f, 0.26f});
+            }
+        }
+        else if (o.shape == FieldShape::Building || o.shape == FieldShape::Wall)
+        {
+            Color shade{0.35f + (v % 3) * 0.015f, 0.39f + (v % 4) * 0.012f, 0.32f};
+            if (o.shape == FieldShape::Wall)
+            {
+                Block(r, o.p, o.w, o.d, o.h, shade, true, v);
+            }
+            else
+            {
+                // A closed ruin has a solid rubble core and a jagged, roofless shell.
+                Block(r, o.p, o.w, o.d, 0.55f, {0.24f, 0.28f, 0.24f});
+                Vec2 a = Project({o.p.x + 0.7f, o.p.y + 0.7f}, 0.58f);
+                Vec2 b = Project({o.p.x + o.w - 0.6f, o.p.y + 0.9f}, 0.58f);
+                Vec2 c = Project({o.p.x + o.w - 1, o.p.y + o.d - 0.6f}, 0.58f);
+                Vec2 d = Project({o.p.x + 0.8f, o.p.y + o.d - 0.9f}, 0.58f);
+                r.Quad(a, b, c, d, {0.11f, 0.16f, 0.14f});
+                r.Line(a, c, 3 * scale, {0.34f, 0.28f, 0.21f});
+                for (int panel = 0; panel < 3; ++panel)
+                {
+                    float w = o.w / 3, d = (o.d - 0.5f) / 3;
+                    float h = o.h * (0.48f + ((v + panel * 3) % 5) * 0.13f);
+                    Block(r, {o.p.x + panel * w, o.p.y}, w, 0.25f, h, shade, true, v + panel);
+                    Block(r,
+                          {o.p.x, o.p.y + 0.25f + panel * d},
+                          0.25f,
+                          d,
+                          h * 0.82f,
+                          shade,
+                          true,
+                          v + panel);
+                    Block(r,
+                          {o.p.x + panel * w, o.p.y + o.d - 0.25f},
+                          w,
+                          0.25f,
+                          h * 0.68f,
+                          shade,
+                          true,
+                          v + panel);
+                    Block(r,
+                          {o.p.x + o.w - 0.25f, o.p.y + 0.25f + panel * d},
+                          0.25f,
+                          d,
+                          h * 0.72f,
+                          shade,
+                          true,
+                          v + panel);
+                }
+            }
+        }
+        else if (o.shape == FieldShape::Floor)
+            r.Surface(Project(o.p),
+                      Project({o.p.x + o.w, o.p.y}),
+                      Project({o.p.x + o.w, o.p.y + o.d}),
+                      Project({o.p.x, o.p.y + o.d}),
+                      {0.43f, 0.43f, 0.34f},
+                      3,
+                      o.w,
+                      o.d);
+        else if (o.shape == FieldShape::Crates)
+        {
+            for (int i = 0; i < 3; ++i)
+                r.DrawModel(Renderer::Model::Crate,
+                            {s.x + (i - 1) * 10 * scale, s.y - (i == 1 ? 13 : 0) * scale},
+                            scale * (0.5f + (v + i) % 3 * 0.09f));
+        }
+        else if (o.shape == FieldShape::Grass)
+            for (int i = 0; i < 3; ++i)
+                r.DrawModel(Renderer::Model::Plant,
+                            {s.x + (i - 1) * 7 * scale, s.y + (i % 2) * 3 * scale},
+                            scale * 0.45f);
+        else if (o.shape == FieldShape::Boulder)
+            r.DrawModel(Renderer::Model::Stone, s, scale * (1.2f + o.h));
         else
         {
-            r.DrawModel(kind == WorldTerrain::Ruin ? Renderer::Model::Wall : Renderer::Model::Stone,
-                        s,
-                        scale);
+            r.DrawModel(Renderer::Model::Stone, s, scale * 0.6f);
+            r.Line({s.x - 7 * scale, s.y},
+                   {s.x + 9 * scale, s.y - 6 * scale},
+                   3 * scale,
+                   {0.42f, 0.37f, 0.28f});
         }
     }
 
     void DrawEntrance(Renderer& r, int i)
     {
-        Vec2 s = Project(SharedWorldMap().regions[i]);
-        r.Ellipse(s, 35, 17, {0.87f, 0.70f, 0.30f, 0.45f});
-        r.Line({s.x - 22, s.y}, {s.x - 22, s.y - 42}, 6, {0.48f, 0.44f, 0.32f});
-        r.Line({s.x + 22, s.y}, {s.x + 22, s.y - 42}, 6, {0.48f, 0.44f, 0.32f});
-        r.Line({s.x - 22, s.y - 42}, {s.x + 22, s.y - 42}, 7, {0.57f, 0.49f, 0.34f});
-        r.Text(s.x, s.y - 64, L"지역 " + std::to_wstring(i + 1), {0.94f, 0.88f, 0.67f}, 0.7f, true);
+        Vec2 p = SharedWorldMap().regions[i], s = Project(p);
+        r.Ellipse(s, 35, 17, {0.87f, 0.70f, 0.30f, 0.32f});
+        if (i == 0)
+        {
+            // The pen sits north of the shelter; the warehouse lies to the east.
+            for (int post = 0; post < 5; ++post)
+            {
+                Vec2 q{p.x + post * 0.65f, p.y - 6};
+                r.Line(Project(q), Project(q, 1.2f), 2, {0.41f, 0.48f, 0.43f});
+            }
+            r.Line(Project({p.x, p.y - 6}, 0.7f),
+                   Project({p.x + 2.6f, p.y - 6}, 0.7f),
+                   2,
+                   {0.40f, 0.47f, 0.42f});
+        }
+        else
+        {
+            r.Line({s.x - 22, s.y}, {s.x - 22, s.y - 42}, 6, {0.48f, 0.44f, 0.32f});
+            r.Line({s.x + 22, s.y}, {s.x + 22, s.y - 42}, 6, {0.48f, 0.44f, 0.32f});
+            r.Line({s.x - 22, s.y - 42}, {s.x + 22, s.y - 42}, 7, {0.57f, 0.49f, 0.34f});
+        }
+        r.Text(s.x,
+               s.y - 64,
+               Journey().Visited(i + 1) ? ChapterTitle(i + 1) : L"???",
+               {0.94f, 0.88f, 0.67f},
+               0.7f,
+               true);
         if (NearbyRegion() == i + 1)
         {
-            r.Text(s.x, s.y - 90, L"F", {1, 1, 1}, 0.9f, true);
+            DrawKeyIcon(r, {s.x, s.y - 85}, L"F");
         }
     }
 
     void DrawFox(Renderer& r)
     {
-        r.Character(Project(position),
-                    m_Scale / 28 * 0.76f,
-                    facing,
-                    moving ? 1 + int(time * 9) % 7 : 0,
-                    false);
+        Vec2 p = Project(position);
+        r.Ellipse(p, 10 * m_Scale / 28, 4 * m_Scale / 28, {0.02f, 0.03f, 0.02f, 0.3f});
+        r.Character(p, m_Scale / 28 * 0.76f, facing, moving ? 1 + int(time * 9) % 7 : 0, false);
+        m_Combat.DrawWeapon(r, p, m_Scale / 28);
     }
 
     void DrawHud(Renderer& r)
     {
         r.Rect(14, 14, 230, 190, {0.06f, 0.10f, 0.09f, 0.92f});
         r.Text(28, 25, L"야생 지대", {0.92f, 0.85f, 0.63f}, 0.85f);
-        auto mini = [&](Vec2 p)
+        auto mini = [](Vec2 p)
         {
-            return Vec2{129 + (p.x / 160 - p.y / 112) * 104, 65 + (p.x / 160 + p.y / 112) * 61};
+            return Vec2{129 + (p.x / WorldMap::Width - p.y / WorldMap::Height) * 104,
+                        65 + (p.x / WorldMap::Width + p.y / WorldMap::Height) * 61};
         };
         const auto& map = SharedWorldMap();
-        for (int y = 0; y < WorldMap::Height; y += 4)
-        {
-            for (int x = 0; x < WorldMap::Width; x += 4)
+        r.Quad(mini({0, 0}),
+               mini({float(WorldMap::Width), 0}),
+               mini({float(WorldMap::Width), float(WorldMap::Height)}),
+               mini({0, float(WorldMap::Height)}),
+               {0.035f, 0.05f, 0.045f});
+        for (int y = 0; y < WorldMap::Height; y += 2)
+            for (int x = 0; x < WorldMap::Width; x += 2)
             {
+                if (!m_Explored[y * WorldMap::Width + x])
+                    continue;
                 r.Quad(mini({float(x), float(y)}),
-                       mini({x + 4.0f, float(y)}),
-                       mini({x + 4.0f, y + 4.0f}),
-                       mini({float(x), y + 4.0f}),
+                       mini({x + 2.0f, float(y)}),
+                       mini({x + 2.0f, y + 2.0f}),
+                       mini({float(x), y + 2.0f}),
                        WorldMap::Tint(map.At(x, y)));
             }
-        }
         for (int i = 0; i < 8; ++i)
-        {
-            r.Ellipse(mini(map.regions[i]), 3, 2, {0.97f, 0.76f, 0.31f});
-        }
+            if (m_Explored[int(map.regions[i].y) * WorldMap::Width + int(map.regions[i].x)])
+                r.Ellipse(mini(map.regions[i]), 3, 2, {0.97f, 0.76f, 0.31f});
         r.Ellipse(mini(position), 3, 3, {1, 1, 1});
+        r.Rect(m_Width - 250.0f, 14, 236, 52, {0.06f, 0.10f, 0.09f, 0.92f});
+        r.Text(m_Width - 132.0f,
+               30,
+               L"HP " + std::to_wstring(m_Combat.stats.hp) + L" / " +
+                   std::to_wstring(m_Combat.stats.maxHp),
+               {0.95f, 0.9f, 0.75f},
+               0.8f,
+               true,
+               true);
+        r.Rect(m_Width - 238.0f, 48, 212, 8, {0.18f, 0.1f, 0.09f});
+        r.Rect(m_Width - 238.0f,
+               48,
+               212.0f * m_Combat.stats.hp / m_Combat.stats.maxHp,
+               8,
+               {0.65f, 0.23f, 0.16f});
         r.Text(28,
-               m_Height - 34,
-               L"WASD 이동  ·  F 지역 입장  ·  E 인벤토리",
+               m_Height - 32,
+               L"WASD 이동 · F 상호작용 · E 인벤토리 · LMB 파이프 · RMB 돌 · H 회복",
                {0.93f, 0.88f, 0.7f},
-               0.75f);
+               0.65f);
+        if (m_Combat.noticeTime > 0)
+            r.Text(m_Width * 0.5f, m_Height - 68, m_Combat.notice, {0.95f, 0.8f, 0.5f}, 0.8f, true);
+        if (DialogueActive())
+        {
+            static const wchar_t* lines[] = {L"'이렇게까지 멀리는 처음 나와보는데...'",
+                                             L"'바깥은 정말 넓네. 어디로 가야 할지 모르겠어...'",
+                                             L"'일단 지도에 그려진 길을 따라가 볼까?'"};
+            float top = m_Height - 180.0f;
+            r.Rect(24, top, m_Width - 48.0f, 160, {0.025f, 0.05f, 0.04f, 0.97f});
+            r.Text(48, top + 22, L"여우", {0.94f, 0.79f, 0.45f}, 1.1f);
+            auto rows = r.WrapText(lines[m_IntroPage], m_Width - 136.0f, 0.95f);
+            for (size_t i = 0; i < rows.size(); ++i)
+                r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
+            DrawMouseGuide(r, {m_Width - 66.0f, m_Height - 61.0f});
+        }
+        if (m_Combat.stats.hp <= 0)
+        {
+            r.Rect(0, 0, float(m_Width), float(m_Height), {0.02f, 0.01f, 0.01f, 0.75f});
+            r.Text(m_Width * 0.5f, m_Height * 0.5f - 40, L"쓰러졌습니다", {1, 0.7f, 0.5f}, 1, true);
+            r.Rect(m_Width * 0.5f - 140, m_Height * 0.5f + 15, 280, 50, {0.23f, 0.31f, 0.22f});
+            r.Text(m_Width * 0.5f,
+                   m_Height * 0.5f + 40,
+                   L"거점 근처에서 다시 일어나기",
+                   Color(),
+                   0.9f,
+                   true,
+                   true);
+        }
     }
 
     void DrawRegionTerrain(Renderer& r)
@@ -404,12 +852,7 @@ private:
 
     void DrawRegionHud(Renderer& r)
     {
-        r.Text(m_Width * 0.5f,
-               40,
-               L"챕터 " + std::to_wstring(region),
-               {0.95f, 0.86f, 0.65f},
-               1.1f,
-               true);
+        r.Text(m_Width * 0.5f, 40, ChapterTitle(region), {0.95f, 0.86f, 0.65f}, 1.1f, true);
         r.Text(m_Width * 0.5f,
                80,
                L"이 지역의 이야기는 아직 준비 중입니다.",

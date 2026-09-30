@@ -16,13 +16,56 @@ enum class WorldTerrain
     Road,
     Bridge
 };
+enum class FieldShape
+{
+    Pine,
+    RoundTree,
+    Boulder,
+    Building,
+    Wall,
+    Floor,
+    Grass,
+    Rubble,
+    Crates
+};
+
+struct FieldObject
+{
+    Vec2 p;
+    FieldShape shape;
+    float w, d, h;
+    unsigned variation;
+    bool solid;
+};
+
+// Temporary menu-only bypass; ordinary region exits still require story completion.
+constexpr bool DebugChapterBookmarks = true;
+
+inline const wchar_t* ChapterTitle(int chapter)
+{
+    static const wchar_t* titles[] = {L"모험의 시작",
+                                      L"왕",
+                                      L"허영심 많은 사람",
+                                      L"술꾼",
+                                      L"사업가",
+                                      L"가로등지기",
+                                      L"지리학자",
+                                      L"장미에게로"};
+    return chapter >= 1 && chapter <= 8 ? titles[chapter - 1] : L"야생 지대";
+}
 
 struct WorldMap
 {
-    static constexpr int Width = 160;
-    static constexpr int Height = 112;
+    static constexpr int Width = 320;
+    static constexpr int Height = 224;
+    static constexpr int BucketSize = 8;
+    static constexpr int Columns = Width / BucketSize;
+    static constexpr int Rows = Height / BucketSize;
     std::array<WorldTerrain, Width * Height> tiles{};
     std::array<Vec2, 8> regions{};
+    std::vector<FieldObject> objects;
+    std::array<std::vector<int>, Columns * Rows> buckets;
+    std::vector<Vec2> lootSites;
     unsigned seed = 0;
 
     WorldMap()
@@ -39,20 +82,62 @@ struct WorldMap
     WorldTerrain At(int x, int y) const
     {
         if (x < 0 || y < 0 || x >= Width || y >= Height)
-        {
-            return WorldTerrain::Rock;
-        }
+            return WorldTerrain::River;
         return tiles[y * Width + x];
     }
 
-    bool Walkable(Vec2 p) const
+    bool Walkable(Vec2 p, float radius = 0) const
     {
-        if (p.x < 1 || p.y < 1 || p.x >= Width - 1 || p.y >= Height - 1)
-        {
+        if (p.x < 1 + radius || p.y < 1 + radius || p.x >= Width - 1 - radius ||
+            p.y >= Height - 1 - radius)
             return false;
+        for (int y = int(p.y - radius); y <= int(p.y + radius); ++y)
+            for (int x = int(p.x - radius); x <= int(p.x + radius); ++x)
+                if (At(x, y) == WorldTerrain::River)
+                    return false;
+        // All objects fit in a 5x7 lot; inspect only buckets that can overlap the query.
+        int left = (std::max)(0, int(p.x - radius - 7) / BucketSize);
+        int right = (std::min)(Columns - 1, int(p.x + radius) / BucketSize);
+        int top = (std::max)(0, int(p.y - radius - 7) / BucketSize);
+        int bottom = (std::min)(Rows - 1, int(p.y + radius) / BucketSize);
+        for (int y = top; y <= bottom; ++y)
+            for (int x = left; x <= right; ++x)
+                for (int id : buckets[y * Columns + x])
+                {
+                    const auto& o = objects[id];
+                    if (!o.solid)
+                        continue;
+                    float nx = (std::max)(o.p.x, (std::min)(p.x, o.p.x + o.w));
+                    float ny = (std::max)(o.p.y, (std::min)(p.y, o.p.y + o.d));
+                    float dx = p.x - nx, dy = p.y - ny;
+                    if (dx * dx + dy * dy <= radius * radius)
+                        return false;
+                }
+        return true;
+    }
+
+    bool ClearLine(Vec2 from, Vec2 to, float radius = 0.02f) const
+    {
+        int steps = (std::max)(1, int(std::ceil(Distance(from, to) / 0.08f)));
+        for (int i = 0; i <= steps; ++i)
+        {
+            float t = float(i) / steps;
+            if (!Walkable({from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t}, radius))
+                return false;
         }
-        auto t = At(static_cast<int>(p.x), static_cast<int>(p.y));
-        return t != WorldTerrain::River && t != WorldTerrain::Rock && t != WorldTerrain::Ruin;
+        return true;
+    }
+
+    void Move(Vec2& p, Vec2 delta, float radius = 0.28f) const
+    {
+        int steps = (std::max)(1, int(std::ceil(Distance({}, delta) / 0.08f)));
+        for (int i = 0; i < steps; ++i)
+        {
+            if (Walkable({p.x + delta.x / steps, p.y}, radius))
+                p.x += delta.x / steps;
+            if (Walkable({p.x, p.y + delta.y / steps}, radius))
+                p.y += delta.y / steps;
+        }
     }
 
     static Color Tint(WorldTerrain t)
@@ -60,20 +145,60 @@ struct WorldMap
         switch (t)
         {
         case WorldTerrain::Forest:
-            return {0.22f, 0.34f, 0.23f};
-        case WorldTerrain::Rock:
-            return {0.43f, 0.45f, 0.42f};
+            return {0.25f, 0.34f, 0.23f};
         case WorldTerrain::River:
             return {0.24f, 0.45f, 0.51f};
         case WorldTerrain::Ruin:
-            return {0.46f, 0.40f, 0.32f};
+            return {0.38f, 0.39f, 0.29f};
         case WorldTerrain::Road:
-            return {0.59f, 0.52f, 0.36f};
+            return {0.48f, 0.44f, 0.32f};
         case WorldTerrain::Bridge:
             return {0.54f, 0.40f, 0.26f};
         default:
             return {0.37f, 0.43f, 0.28f};
         }
+    }
+
+    void Add(FieldObject object)
+    {
+        int bx = int(object.p.x) / BucketSize, by = int(object.p.y) / BucketSize;
+        if (bx < 0 || by < 0 || bx >= Columns || by >= Rows)
+            return;
+        buckets[by * Columns + bx].push_back(int(objects.size()));
+        objects.push_back(object);
+    }
+
+    bool Reserved(float x, float y, float w = 1, float d = 1) const
+    {
+        for (Vec2 p : regions)
+            if (x < p.x + 10 && x + w > p.x - 10 && y < p.y + 10 && y + d > p.y - 10)
+                return true;
+        for (int yy = int(y) - 1; yy <= int(y + d) + 1; ++yy)
+            for (int xx = int(x) - 1; xx <= int(x + w) + 1; ++xx)
+            {
+                auto t = At(xx, yy);
+                if (t == WorldTerrain::Road || t == WorldTerrain::Bridge ||
+                    t == WorldTerrain::River)
+                    return true;
+            }
+        return false;
+    }
+
+    void Building(Vec2 p, bool open, unsigned v)
+    {
+        if (!open)
+        {
+            Add({p, FieldShape::Building, 4, 4, 2.7f + (v % 3) * 0.45f, v, true});
+            return;
+        }
+        Add({p, FieldShape::Floor, 5, 5, 0, v, false});
+        // Continuous walls with a broad southern doorway; loose rubble never seals it.
+        Add({p, FieldShape::Wall, 5, 0.3f, 2.6f, v, true});
+        Add({{p.x, p.y + 0.3f}, FieldShape::Wall, 0.3f, 4.7f, 2.0f, v + 1, true});
+        Add({{p.x + 4.7f, p.y + 0.3f}, FieldShape::Wall, 0.3f, 4.7f, 1.3f, v + 2, true});
+        Add({{p.x, p.y + 4.7f}, FieldShape::Wall, 1.4f, 0.3f, 0.8f, v, true});
+        Add({{p.x + 3.6f, p.y + 4.7f}, FieldShape::Wall, 1.4f, 0.3f, 0.6f, v, true});
+        lootSites.push_back({p.x + 2.5f, p.y + 2.5f});
     }
 
     void Generate(unsigned value)
@@ -82,90 +207,134 @@ struct WorldMap
         std::mt19937 random(seed);
         auto jitter = [&]()
         {
-            return static_cast<int>(random() % 9) - 4;
+            return int(random() % 9) - 4;
         };
         tiles.fill(WorldTerrain::Meadow);
-        regions = {{{15.5f, 16.5f},
-                    {53.5f, 18.5f},
-                    {99.5f, 19.5f},
-                    {140.5f, 27.5f},
-                    {132.5f, 87.5f},
-                    {88.5f, 85.5f},
-                    {43.5f, 87.5f},
-                    {29.5f, 36.5f}}};
+        objects.clear();
+        lootSites.clear();
+        for (auto& bucket : buckets)
+            bucket.clear();
+        regions = {{{31.5f, 33.5f},
+                    {107.5f, 37.5f},
+                    {199.5f, 39.5f},
+                    {281.5f, 55.5f},
+                    {265.5f, 175.5f},
+                    {177.5f, 171.5f},
+                    {87.5f, 175.5f},
+                    {59.5f, 73.5f}}};
         for (auto& p : regions)
         {
             p.x += jitter();
             p.y += jitter();
         }
-        // Stratified placement spreads features across the entire field.
-        for (int row = 0; row < 5; ++row)
-        {
-            for (int col = 0; col < 8; ++col)
+        for (int row = 0; row < 10; ++row)
+            for (int col = 0; col < 16; ++col)
             {
                 Vec2 center{col * 19.0f + 10 + jitter(), row * 21.0f + 10 + jitter()};
-                WorldTerrain kind = static_cast<WorldTerrain>(1 + random() % 2);
-                if ((col + row * 3) % 5 == 0)
-                {
-                    kind = WorldTerrain::Ruin;
-                }
-                float radius = kind == WorldTerrain::Ruin ? 3.0f : 5.0f + random() % 4;
-                for (int y = 1; y < Height - 1; ++y)
-                {
-                    for (int x = 1; x < Width - 1; ++x)
-                    {
+                WorldTerrain kind = (col + row * 3) % 5 == 0 ? WorldTerrain::Ruin
+                                                             : (random() % 2 ? WorldTerrain::Forest
+                                                                             : WorldTerrain::Rock);
+                float radius = 7.0f + random() % 7;
+                for (int y = (std::max)(1, int(center.y - radius));
+                     y < (std::min)(Height - 1, int(center.y + radius));
+                     ++y)
+                    for (int x = (std::max)(1, int(center.x - radius));
+                         x < (std::min)(Width - 1, int(center.x + radius));
+                         ++x)
                         if (Distance({x + 0.5f, y + 0.5f}, center) < radius)
-                        {
                             tiles[y * Width + x] = kind;
-                        }
-                    }
-                }
             }
-        }
         float phase = (random() % 628) * 0.01f;
         for (int y = 1; y < Height - 1; ++y)
         {
-            int riverX = static_cast<int>(75 + 9 * std::sin(y * 0.055f + phase));
-            for (int x = riverX - 2; x <= riverX + 2; ++x)
-            {
+            int riverX = int(150 + 16 * std::sin(y * 0.032f + phase));
+            for (int x = riverX - 3; x <= riverX + 3; ++x)
                 tiles[y * Width + x] = WorldTerrain::River;
-            }
         }
         auto road = [&](int x, int y)
         {
             if (x <= 0 || y <= 0 || x >= Width - 1 || y >= Height - 1)
-            {
                 return;
-            }
-            auto& tile = tiles[y * Width + x];
-            tile = tile == WorldTerrain::River ? WorldTerrain::Bridge : WorldTerrain::Road;
+            auto& t = tiles[y * Width + x];
+            t = t == WorldTerrain::River ? WorldTerrain::Bridge : WorldTerrain::Road;
         };
-        // A three-tile-wide connected road spine guarantees access to every entrance.
         for (int x = 2; x < Width - 2; ++x)
-        {
             for (int dy = -1; dy <= 1; ++dy)
-            {
                 road(x, Height / 2 + dy);
-            }
-        }
         for (Vec2 p : regions)
         {
-            int x = static_cast<int>(p.x), y = static_cast<int>(p.y);
+            int x = int(p.x), y = int(p.y);
             for (int yy = (std::min)(y, Height / 2); yy <= (std::max)(y, Height / 2); ++yy)
-            {
                 for (int dx = -1; dx <= 1; ++dx)
-                {
                     road(x + dx, yy);
-                }
-            }
             for (int dy = -3; dy <= 3; ++dy)
-            {
                 for (int dx = -3; dx <= 3; ++dx)
-                {
                     road(x + dx, y + dy);
-                }
-            }
         }
+        // Buildings occupy separate lots; their door approaches remain free.
+        std::vector<Vec2> lots;
+        for (int y = 4; y < Height - 9; y += 10)
+            for (int x = 4; x < Width - 9; x += 10)
+            {
+                bool ruin = At(x + 2, y + 2) == WorldTerrain::Ruin;
+                if (Reserved(float(x), float(y), 6, 7) ||
+                    (ruin ? random() % 5 == 0 : random() % 24 != 0))
+                    continue;
+                lots.push_back({float(x), float(y)});
+                Building(lots.back(), random() % 3 != 0, random());
+            }
+        for (int y = 2; y < Height - 2; y += 2)
+            for (int x = 2; x < Width - 2; x += 2)
+            {
+                Vec2 p{x + 0.15f + (random() % 40) * 0.01f, y + 0.15f + (random() % 40) * 0.01f};
+                if (Reserved(p.x, p.y))
+                    continue;
+                bool inLot = false;
+                for (Vec2 lot : lots)
+                    if (p.x > lot.x - 1 && p.x < lot.x + 7 && p.y > lot.y - 1 && p.y < lot.y + 8)
+                    {
+                        inLot = true;
+                        break;
+                    }
+                if (inLot)
+                    continue;
+                auto t = At(x, y);
+                unsigned roll = random() % 100, v = random();
+                int trees = t == WorldTerrain::Forest ? 72 : 12;
+                int rocks = t == WorldTerrain::Rock ? 55 : 8;
+                if (roll < unsigned(trees))
+                    Add({p,
+                         v % 2 ? FieldShape::Pine : FieldShape::RoundTree,
+                         0.35f,
+                         0.35f,
+                         2.5f + (v % 10) * 0.1f,
+                         v,
+                         true});
+                else if (roll < unsigned(trees + rocks))
+                    Add({p, FieldShape::Boulder, 0.9f, 0.9f, 0.7f + (v % 4) * 0.25f, v, true});
+                else if (roll > 94)
+                {
+                    Add({p, FieldShape::Crates, 0.8f, 0.8f, 0.6f, v, true});
+                    lootSites.push_back({p.x + 1.1f, p.y + 0.4f});
+                }
+                else
+                    Add({p,
+                         v % 3 ? FieldShape::Grass : FieldShape::Rubble,
+                         0.7f,
+                         0.7f,
+                         0.15f,
+                         v,
+                         false});
+            }
+        // A small, recognizable southern shelter, northern pen and eastern warehouse.
+        Vec2 home = regions[0];
+        Add({{home.x - 7, home.y - 7}, FieldShape::Building, 2.5f, 3, 2.5f, 1, true});
+        Add({{home.x - 2, home.y - 8}, FieldShape::Building, 2.5f, 3, 3.4f, 2, true});
+        Add({{home.x + 5, home.y - 8}, FieldShape::Building, 3, 7, 2.8f, 3, true});
+        Add({{home.x - 7, home.y + 2}, FieldShape::Wall, 5, 0.3f, 1.3f, 4, true});
+        Add({{home.x - 7, home.y + 2}, FieldShape::Wall, 0.3f, 4, 1.3f, 5, true});
+        Add({{home.x - 7, home.y + 6}, FieldShape::Wall, 5, 0.3f, 0.7f, 6, true});
+        Add({{home.x - 6, home.y + 4}, FieldShape::Crates, 0.8f, 0.8f, 0.8f, 7, true});
     }
 };
 

@@ -1,0 +1,501 @@
+#pragma once
+#include "WorldMap.h"
+#include "RpgProgression.h"
+#include "InventoryPanel.h"
+#include "GuideIcons.h"
+#include <functional>
+#include <memory>
+#include <queue>
+#ifdef FAR_ACTOR_SCENE
+#include "SceneGraph.h"
+#endif
+
+// The Chapter 2 prototype's combat rules, now owned by the persistent wilderness.
+class FieldCombat
+{
+public:
+    enum class Kind
+    {
+        Enemy,
+        Loot,
+        Stone,
+        Impact
+    };
+    struct Unit
+#ifdef FAR_ACTOR_SCENE
+        : Actor
+#endif
+    {
+#ifndef FAR_ACTOR_SCENE
+        Vec2 p;
+
+        Vec2& LocalPosition()
+        {
+            return p;
+        }
+
+        const Vec2& LocalPosition() const
+        {
+            return p;
+        }
+#endif
+        Kind kind = Kind::Loot;
+        Vec2 home, velocity;
+        int hp = 45, damage = 0;
+        float cooldown = 0, flash = 0, stagger = 0, phase = 0, upright = 1, life = 0;
+        bool active = true, medicine = false;
+    };
+    std::vector<Unit*> units;
+    RpgProgression stats;
+    int ammo = 12, medicine = 2, scrap = 0;
+    Vec2 aim{1, 0};
+    float swing = 0, invulnerable = 0;
+    std::wstring notice;
+    float noticeTime = 0;
+
+#ifdef FAR_ACTOR_SCENE
+    void Initialize(SceneGraph& scene, const std::function<void(const Unit&, Renderer&)>& draw)
+    {
+        m_Scene = &scene;
+        m_Draw = draw;
+        Populate();
+    }
+#else
+    void Initialize()
+    {
+        Populate();
+    }
+#endif
+
+    InventoryStatus Status() const
+    {
+        InventoryStatus result;
+        result.level = stats.level;
+        result.experience = stats.experience;
+        result.maxHp = stats.maxHp;
+        result.attack = stats.attack;
+        result.defense = stats.defense;
+        result.items = {{ammo, medicine, scrap, 0, 0}};
+        result.mapPieces = Journey().mapPieces;
+        result.showSampleEffect = false;
+        return result;
+    }
+
+    void Attack(Vec2 player, Vec2 target, bool ranged)
+    {
+        if (stats.hp <= 0 || m_AttackTimer > 0)
+            return;
+        aim = Direction(player, target);
+        if (ranged)
+        {
+            if (!ammo)
+            {
+                Notify(L"돌이 없습니다.");
+                return;
+            }
+            Unit* stone = Reuse(Kind::Stone);
+            if (!stone)
+                return;
+            --ammo;
+            stone->LocalPosition() = player;
+            stone->velocity = {aim.x * 9, aim.y * 9};
+            stone->life = 1.2f;
+            stone->damage = stats.RangedDamage();
+            m_AttackTimer = 0.6f;
+        }
+        else
+        {
+            swing = 0.25f;
+            m_AttackTimer = 0.45f;
+            for (Unit* enemy : units)
+            {
+                if (enemy->kind != Kind::Enemy || !enemy->active)
+                    continue;
+                Vec2 d = Direction(player, enemy->LocalPosition());
+                if (WorldMap::Distance(player, enemy->LocalPosition()) <= 2.3f &&
+                    d.x * aim.x + d.y * aim.y >= 0 &&
+                    SharedWorldMap().ClearLine(player, enemy->LocalPosition()))
+                    Hit(*enemy, stats.MeleeDamage(), aim);
+            }
+        }
+    }
+
+    bool Interact(Vec2 player)
+    {
+        if (stats.hp <= 0)
+            return false;
+        bool found = false;
+        for (Unit* loot : units)
+        {
+            if (loot->kind != Kind::Loot || !loot->active)
+                continue;
+            if (WorldMap::Distance(player, loot->LocalPosition()) < 1.4f &&
+                SharedWorldMap().ClearLine(player, loot->LocalPosition()))
+            {
+                loot->active = false;
+                ammo += 4;
+                medicine += loot->medicine ? 1 : 0;
+                ++scrap;
+                Gain(15);
+                found = true;
+            }
+        }
+        if (found)
+            Notify(L"물자 획득 · 돌 / 고철 / 회복약");
+        return found;
+    }
+
+    void Heal()
+    {
+        if (stats.hp <= 0 || medicine <= 0 || stats.hp == stats.maxHp)
+            return;
+        --medicine;
+        stats.hp = (std::min)(stats.maxHp, stats.hp + 45);
+        Notify(L"회복약 사용 · HP +45");
+    }
+
+    void Respawn(Vec2& player)
+    {
+        player = SharedWorldMap().regions[0];
+        player.y += 2.5f;
+        stats.hp = stats.maxHp;
+        invulnerable = 3;
+        swing = m_AttackTimer = 0;
+        for (Unit* unit : units)
+        {
+            if (unit->kind == Kind::Stone || unit->kind == Kind::Impact)
+                unit->active = false;
+            if (unit->kind == Kind::Enemy && WorldMap::Distance(player, unit->LocalPosition()) < 12)
+                unit->LocalPosition() = unit->home;
+        }
+    }
+
+    void Update(float dt, Vec2 player, float time)
+    {
+#ifdef FAR_ACTOR_SCENE
+        ProfileScope profile(ProfileMetric::Chapter2AI);
+#endif
+        if (stats.hp <= 0)
+            return;
+        m_AttackTimer = (std::max)(0.0f, m_AttackTimer - dt);
+        swing = (std::max)(0.0f, swing - dt);
+        invulnerable = (std::max)(0.0f, invulnerable - dt);
+        noticeTime = (std::max)(0.0f, noticeTime - dt);
+        const auto& map = SharedWorldMap();
+        m_PathTimer -= dt;
+        if (m_PathTimer <= 0)
+        {
+            BuildPaths(player);
+            m_PathTimer = 0.4f;
+        }
+        for (Unit* u : units)
+        {
+            if (!u->active)
+                continue;
+            if (u->kind == Kind::Enemy)
+            {
+                float distance = WorldMap::Distance(player, u->LocalPosition());
+                if (distance > 24)
+                    continue;
+                u->cooldown = (std::max)(0.0f, u->cooldown - dt);
+                u->flash = (std::max)(0.0f, u->flash - dt);
+                bool aggressive = distance < 9;
+                u->upright = aggressive ? (std::max)(0.0f, u->upright - dt * 4)
+                                        : (std::min)(1.0f, u->upright + dt * 2);
+                Vec2 before = u->LocalPosition();
+                if (u->stagger > 0)
+                {
+                    map.Move(u->LocalPosition(), {u->velocity.x * dt, u->velocity.y * dt});
+                    u->velocity.x *= std::exp(-10 * dt);
+                    u->velocity.y *= std::exp(-10 * dt);
+                    u->stagger -= dt;
+                }
+                else if (distance > 0.65f)
+                {
+                    Vec2 goal = aggressive
+                                    ? player
+                                    : Vec2{u->home.x + std::cos(time * 0.35f + u->home.x) * 0.8f,
+                                           u->home.y + std::sin(time * 0.29f + u->home.y) * 0.8f};
+                    if (aggressive && !map.ClearLine(u->LocalPosition(), player, 0.28f))
+                        goal = PathGoal(u->LocalPosition());
+                    Vec2 d = Direction(u->LocalPosition(), goal);
+                    float speed = aggressive ? 3.5f : 0.45f;
+                    map.Move(u->LocalPosition(), {d.x * dt * speed, d.y * dt * speed});
+                }
+                u->phase += WorldMap::Distance(before, u->LocalPosition()) * 7;
+                if (WorldMap::Distance(player, u->LocalPosition()) < 0.9f && u->cooldown <= 0 &&
+                    invulnerable <= 0 && map.ClearLine(u->LocalPosition(), player))
+                {
+                    stats.hp = (std::max)(0, stats.hp - (std::max)(1, 12 - stats.defense));
+                    u->cooldown = 1.2f;
+                    invulnerable = 0.65f;
+                    if (!stats.hp)
+                        break;
+                }
+            }
+            else if (u->kind == Kind::Stone)
+            {
+                float duration = (std::min)(dt, u->life);
+                int steps = (std::max)(1, int(std::ceil(9 * duration / 0.08f)));
+                for (int i = 0; i < steps && u->active; ++i)
+                {
+                    Vec2 next{u->LocalPosition().x + u->velocity.x * duration / steps,
+                              u->LocalPosition().y + u->velocity.y * duration / steps};
+                    if (!map.ClearLine(u->LocalPosition(), next, 0.08f))
+                    {
+                        u->active = false;
+                        break;
+                    }
+                    u->LocalPosition() = next;
+                    for (Unit* enemy : units)
+                        if (enemy->kind == Kind::Enemy && enemy->active &&
+                            WorldMap::Distance(next, enemy->LocalPosition()) < 0.45f)
+                        {
+                            Hit(*enemy, u->damage, Direction({}, u->velocity));
+                            u->active = false;
+                            break;
+                        }
+                }
+                u->life -= duration;
+                if (u->life <= 0)
+                    u->active = false;
+            }
+            else if (u->kind == Kind::Impact)
+            {
+                u->life -= dt;
+                if (u->life <= 0)
+                    u->active = false;
+            }
+        }
+    }
+
+    void DrawUnit(Renderer& r, const Unit& u, Vec2 screen, float scale, Vec2 player) const
+    {
+        if (!u.active)
+            return;
+        if (u.kind == Kind::Enemy)
+        {
+            bool alert = WorldMap::Distance(player, u.LocalPosition()) < 9;
+            r.Ellipse(screen, 16 * scale, 7 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
+            r.AggressiveCreature(
+                screen, scale, u.upright, u.phase, u.LocalPosition().x < player.x, alert);
+            if (u.flash > 0)
+                r.Ellipse({screen.x, screen.y - 15 * scale},
+                          18 * scale,
+                          12 * scale,
+                          {1, 0.65f, 0.3f, u.flash * 2});
+            if (u.hp < 45)
+            {
+                r.Rect(screen.x - 18 * scale,
+                       screen.y - 54 * scale,
+                       36 * scale,
+                       4 * scale,
+                       {0.1f, 0.08f, 0.06f});
+                r.Rect(screen.x - 18 * scale,
+                       screen.y - 54 * scale,
+                       36 * scale * u.hp / 45,
+                       4 * scale,
+                       {0.8f, 0.2f, 0.1f});
+            }
+        }
+        else if (u.kind == Kind::Loot)
+        {
+            r.DrawModel(Renderer::Model::Crate, screen, scale * 0.65f);
+            if (WorldMap::Distance(player, u.LocalPosition()) < 1.4f &&
+                SharedWorldMap().ClearLine(player, u.LocalPosition()))
+            {
+                DrawKeyIcon(r, {screen.x, screen.y - 36 * scale}, L"F");
+            }
+        }
+        else if (u.kind == Kind::Stone)
+            r.Ellipse(
+                {screen.x, screen.y - 12 * scale}, 4 * scale, 3 * scale, {0.68f, 0.67f, 0.56f});
+        else
+        {
+            float extent = (1 - u.life / 0.22f) * 22 * scale;
+            for (int i = 0; i < 6; ++i)
+            {
+                float a = i * 1.0472f;
+                r.Line(
+                    {screen.x + std::cos(a) * extent, screen.y - 12 * scale + std::sin(a) * extent},
+                    {screen.x + std::cos(a) * (extent + 7 * scale),
+                     screen.y - 12 * scale + std::sin(a) * (extent + 7 * scale)},
+                    2 * scale,
+                    {1, 0.78f, 0.35f, u.life / 0.22f});
+            }
+        }
+    }
+
+    void DrawWeapon(Renderer& r, Vec2 p, float scale) const
+    {
+        if (swing <= 0)
+            return;
+        float base = std::atan2((aim.x + aim.y) * 0.5f, aim.x - aim.y);
+        float angle = base + (0.5f - swing / 0.25f) * 3.14159265f;
+        for (int trail = 3; trail >= 0; --trail)
+            r.DrawModel(Renderer::Model::Pipe,
+                        {p.x, p.y - 24 * scale},
+                        scale,
+                        angle - trail * 0.16f,
+                        trail ? 0.11f : 1.0f);
+    }
+
+private:
+#ifdef FAR_ACTOR_SCENE
+    SceneGraph* m_Scene = nullptr;
+    std::function<void(const Unit&, Renderer&)> m_Draw;
+#else
+    std::vector<std::unique_ptr<Unit>> m_Owned;
+#endif
+    float m_AttackTimer = 0, m_PathTimer = 0;
+    static constexpr int PathSize = 41;
+    std::array<int, PathSize * PathSize> m_Distances{};
+    int m_PathX = 0, m_PathY = 0;
+
+    Unit& Add(Kind kind, Vec2 p)
+    {
+#ifdef FAR_ACTOR_SCENE
+        Unit& unit = m_Scene->Root().CreateChild<Unit>();
+        unit.SetDraw(ActorLayer::World,
+                     [this](const Actor& a, Renderer& r)
+                     {
+                         m_Draw(static_cast<const Unit&>(a), r);
+                     });
+#else
+        m_Owned.emplace_back(new Unit());
+        Unit& unit = *m_Owned.back();
+#endif
+        unit.kind = kind;
+        unit.LocalPosition() = p;
+        unit.home = p;
+        units.push_back(&unit);
+        return unit;
+    }
+
+    Unit* Reuse(Kind kind)
+    {
+        for (Unit* u : units)
+            if (u->kind == kind && !u->active)
+            {
+                u->active = true;
+                return u;
+            }
+        return nullptr;
+    }
+
+    void Populate()
+    {
+        const auto& map = SharedWorldMap();
+        std::mt19937 random(map.seed ^ 0x71ab);
+        for (Vec2 p : map.lootSites)
+            if (map.Walkable(p, 0.28f))
+                Add(Kind::Loot, p).medicine = random() % 3 == 0;
+        for (int y = 10; y < WorldMap::Height - 10; y += 15)
+            for (int x = 10; x < WorldMap::Width - 10; x += 15)
+            {
+                Vec2 p{x + 0.5f + random() % 6, y + 0.5f + random() % 6};
+                bool near = false;
+                for (Vec2 entrance : map.regions)
+                    if (WorldMap::Distance(p, entrance) < 14)
+                        near = true;
+                if (!near && map.Walkable(p, 0.4f))
+                    Add(Kind::Enemy, p);
+            }
+        // Recycle transient actors without mutating the graph during updates/draws.
+        for (int i = 0; i < 32; ++i)
+        {
+            Add(Kind::Stone, {}).active = false;
+            Add(Kind::Impact, {}).active = false;
+            Add(Kind::Loot, {}).active = false;
+        }
+    }
+
+    static Vec2 Direction(Vec2 from, Vec2 to)
+    {
+        float d = WorldMap::Distance(from, to);
+        return d > 0.0001f ? Vec2{(to.x - from.x) / d, (to.y - from.y) / d} : Vec2{1, 0};
+    }
+
+    void Notify(const std::wstring& text)
+    {
+        notice = text;
+        noticeTime = 3;
+    }
+
+    void Gain(int amount)
+    {
+        if (stats.Gain(amount))
+            Notify(L"레벨 상승! 능력치가 증가했습니다.");
+    }
+
+    void Hit(Unit& u, int damage, Vec2 direction)
+    {
+        u.hp = (std::max)(0, u.hp - damage);
+        u.flash = 0.18f;
+        u.stagger = 0.2f;
+        u.velocity = {direction.x * 4.5f, direction.y * 4.5f};
+        if (Unit* effect = Reuse(Kind::Impact))
+        {
+            effect->LocalPosition() = u.LocalPosition();
+            effect->life = 0.22f;
+        }
+        if (!u.hp)
+        {
+            u.active = false;
+            Gain(40);
+            if (Unit* loot = Reuse(Kind::Loot))
+            {
+                loot->LocalPosition() = u.LocalPosition();
+                loot->medicine = false;
+            }
+        }
+    }
+
+    void BuildPaths(Vec2 player)
+    {
+        m_PathX = int(player.x) - PathSize / 2;
+        m_PathY = int(player.y) - PathSize / 2;
+        m_Distances.fill(-1);
+        const int center = (PathSize / 2) * PathSize + PathSize / 2;
+        std::queue<int> pending;
+        pending.push(center);
+        m_Distances[center] = 0;
+        const auto& map = SharedWorldMap();
+        while (!pending.empty())
+        {
+            int cell = pending.front();
+            pending.pop();
+            int x = cell % PathSize, y = cell / PathSize;
+            for (Vec2 offset : {Vec2{1, 0}, Vec2{-1, 0}, Vec2{0, 1}, Vec2{0, -1}})
+            {
+                int nx = x + int(offset.x), ny = y + int(offset.y);
+                if (nx < 0 || ny < 0 || nx >= PathSize || ny >= PathSize)
+                    continue;
+                int next = ny * PathSize + nx;
+                if (m_Distances[next] >= 0 ||
+                    !map.ClearLine({m_PathX + x + 0.5f, m_PathY + y + 0.5f},
+                                   {m_PathX + nx + 0.5f, m_PathY + ny + 0.5f},
+                                   0.28f))
+                    continue;
+                m_Distances[next] = m_Distances[cell] + 1;
+                pending.push(next);
+            }
+        }
+    }
+
+    Vec2 PathGoal(Vec2 p) const
+    {
+        int x = int(p.x) - m_PathX, y = int(p.y) - m_PathY;
+        if (x < 1 || y < 1 || x >= PathSize - 1 || y >= PathSize - 1)
+            return p;
+        int cell = y * PathSize + x, best = cell;
+        for (int next : {cell - 1, cell + 1, cell - PathSize, cell + PathSize})
+            if (m_Distances[next] >= 0 &&
+                (m_Distances[best] < 0 || m_Distances[next] < m_Distances[best]))
+                best = next;
+        Vec2 goal{m_PathX + best % PathSize + 0.5f, m_PathY + best / PathSize + 0.5f};
+        return SharedWorldMap().ClearLine(p, goal, 0.28f)
+                   ? goal
+                   : Vec2{m_PathX + x + 0.5f, m_PathY + y + 0.5f};
+    }
+};

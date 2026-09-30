@@ -5,14 +5,17 @@
 
 int main()
 {
-    WorldMap map;
+    static_assert(WorldMap::Width * WorldMap::Height == 160 * 112 * 4, "Four times the field area");
+    // Keep the expanded map and test buffers off the default Windows stack.
+    static WorldMap map;
     for (unsigned seed = 0; seed < 256; ++seed)
     {
         map.Generate(seed);
-        assert(map.regions[0].x < 40 && map.regions[0].y < 56);
-        assert(map.regions[7].x < 40 && map.regions[7].y < 56);
-        assert(WorldMap::Distance(map.regions[0], map.regions[7]) < 40);
-        std::array<bool, WorldMap::Width * WorldMap::Height> reached{};
+        assert(map.regions[0].x < WorldMap::Width / 4 && map.regions[0].y < WorldMap::Height / 2);
+        assert(map.regions[7].x < WorldMap::Width / 4 && map.regions[7].y < WorldMap::Height / 2);
+        assert(WorldMap::Distance(map.regions[0], map.regions[7]) < 64);
+        static std::array<bool, WorldMap::Width * WorldMap::Height> reached;
+        reached.fill(false);
         std::queue<int> pending;
         int start = int(map.regions[0].y) * WorldMap::Width + int(map.regions[0].x);
         reached[start] = true;
@@ -42,6 +45,23 @@ int main()
         for (Vec2 p : map.regions)
         {
             assert(reached[int(p.y) * WorldMap::Width + int(p.x)]);
+        }
+        bool pine = false, round = false, open = false, closed = false, outsideTree = false;
+        for (const auto& object : map.objects)
+        {
+            pine |= object.shape == FieldShape::Pine;
+            round |= object.shape == FieldShape::RoundTree;
+            open |= object.shape == FieldShape::Floor;
+            closed |= object.shape == FieldShape::Building;
+            if ((object.shape == FieldShape::Pine || object.shape == FieldShape::RoundTree) &&
+                map.At(int(object.p.x), int(object.p.y)) != WorldTerrain::Forest)
+                outsideTree = true;
+        }
+        assert(pine && round && open && closed && outsideTree);
+        for (Vec2 site : map.lootSites)
+        {
+            // Every generated loot spawn must fit a player and be in the connected field.
+            assert(map.Walkable(site, 0.28f));
         }
         auto before = map.tiles;
         auto regions = map.regions;
