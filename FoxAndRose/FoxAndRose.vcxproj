@@ -170,6 +170,7 @@
     <ClInclude Include="Actor.h" />
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="WorldMap.h" />
+    <ClInclude Include="FieldCombat.h" />
     <ClInclude Include="Wilderness.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="BookMenu.h" />

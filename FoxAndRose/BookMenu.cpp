@@ -63,10 +63,7 @@ struct Chapter
 
 const Chapter Chapters[] = {
     {L"모험의 시작", {L"평범한 일상을 보내던 여우는 어느 날,", L"특이한 존재와 만나게 된다.", L""}},
-    {L"왕",
-     {L"거점을 벗어나 펼쳐진 폐허의 길.",
-      L"물자를 모으고 위험에 맞서며",
-      L"더 먼 곳으로 나아갈 힘을 기른다."}},
+    {L"왕", {L"여행길에서 왕을 만난다.", L"이 지역의 이야기는", L"아직 쓰이지 않았다."}},
     {L"허영심 많은 사람",
      {L"여행길에서 허영심 많은 이를 만난다.", L"그와 나눌 이야기는", L"아직 쓰이지 않았다."}},
     {L"술꾼", {L"다음 길목에서 술꾼과 마주한다.", L"그가 품은 사연은", L"아직 쓰이지 않았다."}},
@@ -266,9 +263,13 @@ bool BookmarkHit(Vec2 p, float x, float y)
     return dx >= 0 && dx <= 28 && dy >= 0 && dy <= 74 - 12 * (1 - std::abs(dx - 14) / 14);
 }
 
-void Bookmark(Renderer& r, float x, float y, bool hover)
+void Bookmark(Renderer& r, float x, float y, bool hover, bool debug = false)
 {
     Color red = hover ? Color(0.91f, 0.18f, 0.18f) : Color(0.72f, 0.08f, 0.10f);
+    if (debug)
+    {
+        red = hover ? Color(0.25f, 0.59f, 0.95f) : Color(0.10f, 0.34f, 0.73f);
+    }
     r.Rect(x, y, 28, 62, red);
     r.Triangle({x, y + 62}, {x + 14, y + 62}, {x, y + 74}, red);
     r.Triangle({x + 14, y + 62}, {x + 28, y + 62}, {x + 28, y + 74}, red);
@@ -294,7 +295,7 @@ void Page(Renderer& r, int chapter, bool hover)
     }
     const Chapter& data = Chapters[chapter];
     r.Text(180, 42, L"CHAPTER " + std::to_wstring(chapter + 1), {0.49f, 0.38f, 0.23f}, 0.85f, true);
-    r.Text(180, 83, data.title, Ink, 1.25f, true);
+    r.Text(180, 83, ChapterTitle(chapter + 1), Ink, 1.25f, true);
     r.Line({115, 137}, {245, 137}, 1, Gold);
     Star(r, 180, 137, 5, Gold);
     for (int i = 0; i < 3; ++i)
@@ -313,6 +314,10 @@ void Page(Renderer& r, int chapter, bool hover)
     if (Journey().Visited(1) && Journey().activeRegion == chapter + 1)
     {
         Bookmark(r, 304, 0, hover);
+    }
+    else if (DebugChapterBookmarks && Journey().Visited(1) && !playable)
+    {
+        Bookmark(r, 304, 0, hover, true);
     }
     r.Text(180, 461, std::to_wstring(chapter + 1), {0.52f, 0.45f, 0.32f}, 0.8f, true);
 }
@@ -394,7 +399,7 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
     Vec2 p = Layout(width, height).Local(x, y);
     if (!m_Open)
     {
-        if (Journey().Visited(1) && Journey().activeRegion == 0 && BookmarkHit(p, 344, Top))
+        if (Journey().Visited(1) && Journey().activeRegion == 0 && BookmarkHit(p, 344, Top - 20))
         {
             return Action::Resume;
         }
@@ -428,6 +433,11 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
                 BookmarkHit(p, Spine - PageWidth + side * PageWidth + 304, Top))
             {
                 return Action::Resume;
+            }
+            if (DebugChapterBookmarks && Journey().Visited(1) && !Journey().Visited(chapter) &&
+                BookmarkHit(p, Spine - PageWidth + side * PageWidth + 304, Top))
+            {
+                return static_cast<Action>(static_cast<int>(Action::Chapter1) + chapter - 1);
             }
         }
     }
@@ -482,7 +492,7 @@ void BookMenu::Draw(Renderer& r, int width, int height, int mouseX, int mouseY) 
               Inside(mouse, 430, Top + 431, 150, 34));
         if (Journey().Visited(1) && Journey().activeRegion == 0)
         {
-            Bookmark(r, 24, 0, still && BookmarkHit(mouse, 344, Top));
+            Bookmark(r, 24, -20, still && BookmarkHit(mouse, 344, Top - 20));
         }
     }
     else if (coverMotion)
@@ -496,7 +506,7 @@ void BookMenu::Draw(Renderer& r, int width, int height, int mouseX, int mouseY) 
             Cover(r, false, false);
             if (Journey().Visited(1) && Journey().activeRegion == 0)
             {
-                Bookmark(r, 24, 0, false);
+                Bookmark(r, 24, -20, false);
             }
         }
         else
