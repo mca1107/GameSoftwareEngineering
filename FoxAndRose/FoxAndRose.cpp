@@ -426,6 +426,23 @@ void Mouse(int button, int state, int x, int y)
                              1,
                          sessionStarted);
         }
+        else if (action == BookMenu::Action::DebugWilderness && DebugChapterBookmarks &&
+                 sessionStarted && wilderness)
+        {
+            // Debug travel does not complete a chapter or award its map fragment.
+            // Keep the existing field position, exploration and combat state.
+            if (chapter1)
+            {
+                chapter1->StopSound();
+            }
+            chapter1.reset();
+            chapter2.reset();
+            wilderness->region = 0;
+            Journey().activeRegion = 0;
+            inventoryView = {};
+            screen = Screen::Playing;
+            ResetInput();
+        }
         else if (action == BookMenu::Action::Resume && sessionStarted)
         {
             screen = Screen::Playing;
