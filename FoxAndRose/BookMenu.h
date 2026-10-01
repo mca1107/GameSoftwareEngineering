@@ -16,7 +16,8 @@ public:
         Chapter6,
         Chapter7,
         Chapter8,
-        Resume
+        Resume,
+        DebugWilderness
     };
 
     void Reset();
