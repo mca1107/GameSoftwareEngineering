@@ -177,8 +177,8 @@ public:
             facing = x < 0 ? 1 : x > 0 ? 2 : y < 0 ? 3 : 0;
             Vec2 delta{x + 2 * y, 2 * y - x};
             float length = WorldMap::Distance({}, delta);
-            delta.x *= 7 * dt / length;
-            delta.y *= 7 * dt / length;
+            delta.x *= (2.5f * 30 / 28) * dt / length;
+            delta.y *= (2.5f * 30 / 28) * dt / length;
             if (region)
             {
                 m_RegionPosition.x =
@@ -250,7 +250,7 @@ public:
 #ifdef FAR_ACTOR_SCENE
         m_Fox->SetWorldPosition(position);
         for (auto* a : m_Scenery)
-            a->SetVisible(Visible(a->WorldPosition(), 240));
+            a->SetVisible(ObjectVisible(a->object));
         for (auto* u : m_Combat.units)
             u->SetVisible(u->active && Visible(u->LocalPosition()));
         r.DrawScene(m_Scene, {position, width, height, m_Scale}, time, SceneOrdering::Footprint);
@@ -271,7 +271,7 @@ public:
             [&](int id)
             {
                 const auto& o = map.objects[id];
-                if (!Visible(o.p, 240))
+                if (!ObjectVisible(o))
                     return;
                 if (o.shape == FieldShape::Floor)
                 {
@@ -438,7 +438,7 @@ private:
     template <class F> void ForNearbyObjects(F action) const
     {
         const auto& map = SharedWorldMap();
-        int radius = int((m_Width * 0.5f + m_Height + 280) / m_Scale) + 2;
+        int radius = int((m_Width * 0.5f + m_Height + 800) / m_Scale) + 2;
         int left = (std::max)(0, (int(position.x) - radius) / WorldMap::BucketSize);
         int right =
             (std::min)(WorldMap::Columns - 1, (int(position.x) + radius) / WorldMap::BucketSize);
@@ -463,6 +463,17 @@ private:
     {
         Vec2 s = Project(p);
         return s.x > -margin && s.x < m_Width + margin && s.y > -margin && s.y < m_Height + margin;
+    }
+
+    bool ObjectVisible(const FieldObject& o) const
+    {
+        Vec2 left = Project({o.p.x, o.p.y + o.d});
+        Vec2 right = Project({o.p.x + o.w, o.p.y});
+        Vec2 top = Project(o.p, o.h);
+        Vec2 bottom = Project({o.p.x + o.w, o.p.y + o.d});
+        float margin = 48 * m_Scale / 28;
+        return right.x + margin >= 0 && left.x - margin <= m_Width && bottom.y + margin >= 0 &&
+               top.y - margin <= m_Height;
     }
 
     void Tile(Renderer& r, int x, int y, Color color, int material = 0)
@@ -591,6 +602,7 @@ private:
         unsigned v = o.variation;
         if (o.shape == FieldShape::Pine || o.shape == FieldShape::RoundTree)
         {
+            scale *= 1.2f;
             r.Ellipse({s.x + 8 * scale, s.y + 3 * scale},
                       20 * scale,
                       8 * scale,
@@ -721,11 +733,11 @@ private:
             // The pen sits north of the shelter; the warehouse lies to the east.
             for (int post = 0; post < 5; ++post)
             {
-                Vec2 q{p.x + post * 0.65f, p.y - 6};
+                Vec2 q{p.x + post * 1.95f, p.y - 18};
                 r.Line(Project(q), Project(q, 1.2f), 2, {0.41f, 0.48f, 0.43f});
             }
-            r.Line(Project({p.x, p.y - 6}, 0.7f),
-                   Project({p.x + 2.6f, p.y - 6}, 0.7f),
+            r.Line(Project({p.x, p.y - 18}, 0.7f),
+                   Project({p.x + 7.8f, p.y - 18}, 0.7f),
                    2,
                    {0.40f, 0.47f, 0.42f});
         }

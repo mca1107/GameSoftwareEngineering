@@ -95,10 +95,10 @@ struct WorldMap
             for (int x = int(p.x - radius); x <= int(p.x + radius); ++x)
                 if (At(x, y) == WorldTerrain::River)
                     return false;
-        // All objects fit in a 5x7 lot; inspect only buckets that can overlap the query.
-        int left = (std::max)(0, int(p.x - radius - 7) / BucketSize);
+        // The largest scaled building extends 21 units from its bucket origin.
+        int left = (std::max)(0, int(p.x - radius - 21) / BucketSize);
         int right = (std::min)(Columns - 1, int(p.x + radius) / BucketSize);
-        int top = (std::max)(0, int(p.y - radius - 7) / BucketSize);
+        int top = (std::max)(0, int(p.y - radius - 21) / BucketSize);
         int bottom = (std::min)(Rows - 1, int(p.y + radius) / BucketSize);
         for (int y = top; y <= bottom; ++y)
             for (int x = left; x <= right; ++x)
@@ -172,9 +172,14 @@ struct WorldMap
 
     bool Reserved(float x, float y, float w = 1, float d = 1) const
     {
-        for (Vec2 p : regions)
-            if (x < p.x + 10 && x + w > p.x - 10 && y < p.y + 10 && y + d > p.y - 10)
+        for (size_t i = 0; i < regions.size(); ++i)
+        {
+            Vec2 p = regions[i];
+            float radius = i == 0 ? 29.0f : 10.0f;
+            if (x < p.x + radius && x + w > p.x - radius && y < p.y + radius &&
+                y + d > p.y - radius)
                 return true;
+        }
         for (int yy = int(y) - 1; yy <= int(y + d) + 1; ++yy)
             for (int xx = int(x) - 1; xx <= int(x + w) + 1; ++xx)
             {
@@ -188,19 +193,27 @@ struct WorldMap
 
     void Building(Vec2 p, bool open, unsigned v)
     {
+        auto part = [&](FieldObject o)
+        {
+            o.p = {p.x + (o.p.x - p.x) * 3, p.y + (o.p.y - p.y) * 3};
+            o.w *= 3;
+            o.d *= 3;
+            o.h *= 3;
+            Add(o);
+        };
         if (!open)
         {
-            Add({p, FieldShape::Building, 4, 4, 2.7f + (v % 3) * 0.45f, v, true});
+            part({p, FieldShape::Building, 4, 4, 2.7f + (v % 3) * 0.45f, v, true});
             return;
         }
-        Add({p, FieldShape::Floor, 5, 5, 0, v, false});
+        part({p, FieldShape::Floor, 5, 5, 0, v, false});
         // Continuous walls with a broad southern doorway; loose rubble never seals it.
-        Add({p, FieldShape::Wall, 5, 0.3f, 2.6f, v, true});
-        Add({{p.x, p.y + 0.3f}, FieldShape::Wall, 0.3f, 4.7f, 2.0f, v + 1, true});
-        Add({{p.x + 4.7f, p.y + 0.3f}, FieldShape::Wall, 0.3f, 4.7f, 1.3f, v + 2, true});
-        Add({{p.x, p.y + 4.7f}, FieldShape::Wall, 1.4f, 0.3f, 0.8f, v, true});
-        Add({{p.x + 3.6f, p.y + 4.7f}, FieldShape::Wall, 1.4f, 0.3f, 0.6f, v, true});
-        lootSites.push_back({p.x + 2.5f, p.y + 2.5f});
+        part({p, FieldShape::Wall, 5, 0.3f, 2.6f, v, true});
+        part({{p.x, p.y + 0.3f}, FieldShape::Wall, 0.3f, 4.7f, 2.0f, v + 1, true});
+        part({{p.x + 4.7f, p.y + 0.3f}, FieldShape::Wall, 0.3f, 4.7f, 1.3f, v + 2, true});
+        part({{p.x, p.y + 4.7f}, FieldShape::Wall, 1.4f, 0.3f, 0.8f, v, true});
+        part({{p.x + 3.6f, p.y + 4.7f}, FieldShape::Wall, 1.4f, 0.3f, 0.6f, v, true});
+        lootSites.push_back({p.x + 7.5f, p.y + 7.5f});
     }
 
     void Generate(unsigned value)
@@ -275,11 +288,11 @@ struct WorldMap
         }
         // Buildings occupy separate lots; their door approaches remain free.
         std::vector<Vec2> lots;
-        for (int y = 4; y < Height - 9; y += 10)
-            for (int x = 4; x < Width - 9; x += 10)
+        for (int y = 4; y < Height - 23; y += 22)
+            for (int x = 4; x < Width - 23; x += 22)
             {
                 bool ruin = At(x + 2, y + 2) == WorldTerrain::Ruin;
-                if (Reserved(float(x), float(y), 6, 7) ||
+                if (Reserved(float(x), float(y), 18, 21) ||
                     (ruin ? random() % 5 == 0 : random() % 24 != 0))
                     continue;
                 lots.push_back({float(x), float(y)});
@@ -293,7 +306,7 @@ struct WorldMap
                     continue;
                 bool inLot = false;
                 for (Vec2 lot : lots)
-                    if (p.x > lot.x - 1 && p.x < lot.x + 7 && p.y > lot.y - 1 && p.y < lot.y + 8)
+                    if (p.x > lot.x - 1 && p.x < lot.x + 19 && p.y > lot.y - 1 && p.y < lot.y + 22)
                     {
                         inLot = true;
                         break;
@@ -307,9 +320,9 @@ struct WorldMap
                 if (roll < unsigned(trees))
                     Add({p,
                          v % 2 ? FieldShape::Pine : FieldShape::RoundTree,
-                         0.35f,
-                         0.35f,
-                         2.5f + (v % 10) * 0.1f,
+                         0.5f,
+                         0.5f,
+                         3.3f + (v % 8) * 0.1f,
                          v,
                          true});
                 else if (roll < unsigned(trees + rocks))
@@ -330,13 +343,24 @@ struct WorldMap
             }
         // A small, recognizable southern shelter, northern pen and eastern warehouse.
         Vec2 home = regions[0];
-        Add({{home.x - 7, home.y - 7}, FieldShape::Building, 2.5f, 3, 2.5f, 1, true});
-        Add({{home.x - 2, home.y - 8}, FieldShape::Building, 2.5f, 3, 3.4f, 2, true});
-        Add({{home.x + 5, home.y - 8}, FieldShape::Building, 3, 7, 2.8f, 3, true});
-        Add({{home.x - 7, home.y + 2}, FieldShape::Wall, 5, 0.3f, 1.3f, 4, true});
-        Add({{home.x - 7, home.y + 2}, FieldShape::Wall, 0.3f, 4, 1.3f, 5, true});
-        Add({{home.x - 7, home.y + 6}, FieldShape::Wall, 5, 0.3f, 0.7f, 6, true});
-        Add({{home.x - 6, home.y + 4}, FieldShape::Crates, 0.8f, 0.8f, 0.8f, 7, true});
+        auto homePart = [&](FieldObject o)
+        {
+            if (o.shape != FieldShape::Crates)
+            {
+                o.w *= 3;
+                o.d *= 3;
+                o.h *= 3;
+            }
+            o.p = {home.x + (o.p.x - home.x) * 3, home.y + (o.p.y - home.y) * 3};
+            Add(o);
+        };
+        homePart({{home.x - 7, home.y - 7}, FieldShape::Building, 2.5f, 3, 2.5f, 1, true});
+        homePart({{home.x - 2, home.y - 8}, FieldShape::Building, 2.5f, 3, 3.4f, 2, true});
+        homePart({{home.x + 5, home.y - 8}, FieldShape::Building, 3, 7, 2.8f, 3, true});
+        homePart({{home.x - 7, home.y + 2}, FieldShape::Wall, 5, 0.3f, 1.3f, 4, true});
+        homePart({{home.x - 7, home.y + 2}, FieldShape::Wall, 0.3f, 4, 1.3f, 5, true});
+        homePart({{home.x - 7, home.y + 6}, FieldShape::Wall, 5, 0.3f, 0.7f, 6, true});
+        homePart({{home.x - 6, home.y + 4}, FieldShape::Crates, 0.8f, 0.8f, 0.8f, 7, true});
     }
 };
 

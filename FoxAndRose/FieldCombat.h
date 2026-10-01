@@ -219,7 +219,7 @@ public:
                     if (aggressive && !map.ClearLine(u->LocalPosition(), player, 0.28f))
                         goal = PathGoal(u->LocalPosition());
                     Vec2 d = Direction(u->LocalPosition(), goal);
-                    float speed = aggressive ? 3.5f : 0.45f;
+                    float speed = aggressive ? (1.0f * 36 / 28) : (0.55f * 36 / 28);
                     map.Move(u->LocalPosition(), {d.x * dt * speed, d.y * dt * speed});
                 }
                 u->phase += WorldMap::Distance(before, u->LocalPosition()) * 7;
