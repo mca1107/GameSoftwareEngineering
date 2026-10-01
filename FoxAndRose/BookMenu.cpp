@@ -10,6 +10,8 @@ namespace
 constexpr float PageWidth = 360;
 constexpr float PageHeight = 500;
 constexpr float Top = 70;
+// The cover binding begins at -7; expose only two layout units above it.
+constexpr float CoverBookmarkY = -9;
 constexpr float Spine = 500;
 constexpr float Pi = 3.14159265f;
 constexpr int SpreadCount = 4;
@@ -399,7 +401,7 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
     if (!m_Open)
     {
         if (Journey().Visited(1) && (Journey().activeRegion == 0 || DebugChapterBookmarks) &&
-            BookmarkHit(p, 344, Top - 20))
+            BookmarkHit(p, 344, Top + CoverBookmarkY))
         {
             return Journey().activeRegion == 0 ? Action::Resume : Action::DebugWilderness;
         }
@@ -493,8 +495,8 @@ void BookMenu::Draw(Renderer& r, int width, int height, int mouseX, int mouseY) 
         {
             Bookmark(r,
                      24,
-                     -20,
-                     still && BookmarkHit(mouse, 344, Top - 20),
+                     CoverBookmarkY,
+                     still && BookmarkHit(mouse, 344, Top + CoverBookmarkY),
                      Journey().activeRegion != 0);
         }
     }
@@ -509,7 +511,7 @@ void BookMenu::Draw(Renderer& r, int width, int height, int mouseX, int mouseY) 
             Cover(r, false, false);
             if (Journey().Visited(1) && (Journey().activeRegion == 0 || DebugChapterBookmarks))
             {
-                Bookmark(r, 24, -20, false, Journey().activeRegion != 0);
+                Bookmark(r, 24, CoverBookmarkY, false, Journey().activeRegion != 0);
             }
         }
         else
