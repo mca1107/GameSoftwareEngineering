@@ -104,7 +104,7 @@ InventoryStatus CurrentStatus()
 void EnterChapter(int chapter, bool debugEntry = false)
 {
     if (sessionStarted && !Journey().CanLeave() && Journey().activeRegion != chapter &&
-        !(debugEntry && DebugChapterBookmarks && !Journey().Visited(chapter)))
+        !(debugEntry && DebugChapterBookmarks))
     {
         return;
     }
@@ -426,9 +426,13 @@ void Mouse(int button, int state, int x, int y)
                              1,
                          sessionStarted);
         }
-        else if (action == BookMenu::Action::DebugWilderness && DebugChapterBookmarks &&
-                 sessionStarted && wilderness)
+        else if (action == BookMenu::Action::DebugWilderness && DebugChapterBookmarks)
         {
+            if (!wilderness)
+            {
+                wilderness.reset(new Wilderness());
+            }
+            sessionStarted = true;
             // Debug travel does not complete a chapter or award its map fragment.
             // Keep the existing field position, exploration and combat state.
             if (chapter1)
