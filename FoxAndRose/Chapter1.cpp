@@ -237,6 +237,10 @@ bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
         if (dx * dx + dy * dy <= radius * radius)
             return true;
     }
+    if (!enclosedActor && m_SpeakerSpawned && Distance(p, m_Speaker) < radius + 0.40f)
+    {
+        return true;
+    }
     // Supply crates and the base storage remain solid.
     for (Vec2 target : {m_Storage, m_Food, m_Supplies, m_Rose})
         if (Distance(p, target) < radius + 0.37f)
