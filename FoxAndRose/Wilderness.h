@@ -311,6 +311,14 @@ public:
         if (region == 2 && m_TestNpcsCreated)
         {
             m_TestNpcTime += dt;
+            for (int index = 0; index < 2; ++index)
+            {
+                if (WorldMap::Distance(m_RegionPosition, TestNpcPosition(index)) < 0.65f)
+                {
+                    m_TestNpcTime -= dt;
+                    break;
+                }
+            }
         }
         float x = (keys['d'] ? 1.0f : 0) - (keys['a'] ? 1.0f : 0);
         float y = (keys['s'] ? 1.0f : 0) - (keys['w'] ? 1.0f : 0);
@@ -324,15 +332,29 @@ public:
             delta.y *= (2.5f * 30 / 28) * dt / length;
             if (region)
             {
+                Vec2 previous = m_RegionPosition;
                 m_RegionPosition.x =
                     (std::max)(1.0f, (std::min)(15.0f, m_RegionPosition.x + delta.x));
                 m_RegionPosition.y =
                     (std::max)(1.0f, (std::min)(15.0f, m_RegionPosition.y + delta.y));
+                if (region == 2 && m_TestNpcsCreated)
+                {
+                    for (int index = 0; index < 2; ++index)
+                    {
+                        if (WorldMap::Distance(m_RegionPosition, TestNpcPosition(index)) < 0.65f &&
+                            WorldMap::Distance(m_RegionPosition, TestNpcPosition(index)) <
+                                WorldMap::Distance(previous, TestNpcPosition(index)))
+                        {
+                            m_RegionPosition = previous;
+                            break;
+                        }
+                    }
+                }
             }
             else
             {
                 Vec2 before = position;
-                SharedWorldMap().Move(position, delta);
+                m_Combat.MoveCharacter(position, delta);
                 moving = WorldMap::Distance(before, position) > 0.0001f;
                 Reveal();
             }
