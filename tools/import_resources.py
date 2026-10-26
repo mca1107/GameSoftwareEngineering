@@ -116,12 +116,17 @@ class Glb:
 
 def main():
     entries = []
+    fox = Glb('Fox').geometry('Idle', 0)
+    anthro_height = np.ptp(fox[:, 2])
     for name in ['Fox','Cat','Ape','Bear','Merchant']:
         glb = Glb(name)
         base = glb.geometry('Idle',0)
         low, high = base[:,:3].min(0), base[:,:3].max(0)
         origin = np.array([(low[0]+high[0])/2, (low[1]+high[1])/2, low[2]])
         height = high[2]-low[2]
+        # A shared scale preserves authored relative heights, including Merchant v1.1.
+        if name in ('Fox', 'Cat', 'Merchant'):
+            height = anthro_height
         clips = ['Idle','Walk','Run','Death']
         if name == 'Merchant':
             clips += ['Talk', 'Trade']
