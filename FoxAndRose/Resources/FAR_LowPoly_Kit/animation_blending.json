@@ -1,0 +1,21 @@
+{
+  "version": "0.1",
+  "fps": 30,
+  "locomotion": {
+    "in_place": true,
+    "sync": "normalized_cycle_phase",
+    "blend_points": {"Idle": 0.0, "Walk": 0.4, "Run": 1.0},
+    "idle_walk_seconds": 0.18,
+    "walk_run_seconds": 0.2,
+    "run_enter_normalized_speed": 0.6,
+    "run_exit_normalized_speed": 0.5
+  },
+  "one_shots": {
+    "Attack": {"fade_in": 0.10, "fade_out": 0.15, "peak_normalized_time": 0.5},
+    "Hit": {"fade_in": 0.06, "fade_out": 0.12},
+    "Death": {"fade_in": 0.15, "hold_last_frame": true},
+    "Turn_Left": {"root_yaw_degrees": 90},
+    "Turn_Right": {"root_yaw_degrees": -90}
+  },
+  "note": "Suggested settings, not integrated game code. Retarget between different body standards before reuse."
+}

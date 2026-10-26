@@ -1,0 +1,26 @@
+{
+  "Fox": {
+    "triangles_before": 484,
+    "triangles_after": 2496,
+    "leg_center_x_m": 0.18,
+    "meshes": 26
+  },
+  "Cat": {
+    "triangles_before": 464,
+    "triangles_after": 2376,
+    "leg_center_x_m": 0.18,
+    "meshes": 25
+  },
+  "Ape": {
+    "triangles_before": 460,
+    "triangles_after": 2460,
+    "leg_center_x_m": 0.23,
+    "meshes": 23
+  },
+  "Bear": {
+    "triangles_before": 460,
+    "triangles_after": 2460,
+    "leg_center_x_m": 0.32,
+    "meshes": 23
+  }
+}

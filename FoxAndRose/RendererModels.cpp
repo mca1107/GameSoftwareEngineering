@@ -47,6 +47,32 @@ void Renderer::CreateModels()
         m_Vertices.clear();
         switch (static_cast<Model>(index))
         {
+        case Model::Merchant:
+        {
+            const Color cloth{0.68f, 0.59f, 0.43f}, light{0.79f, 0.71f, 0.54f};
+            const Color shade{0.46f, 0.39f, 0.28f}, fur{0.48f, 0.31f, 0.19f};
+            // Long kangaroo tail behind a single draped hood/cloak, without visible trousers.
+            Triangle({8, -20}, {40, -1}, {13, -5}, fur);
+            Ellipse({-12, -78}, 5, 19, fur);
+            Ellipse({10, -80}, 5, 20, fur);
+            Ellipse({-12, -78}, 2, 13, {0.7f, 0.49f, 0.35f});
+            Ellipse({10, -80}, 2, 14, {0.7f, 0.49f, 0.35f});
+            Ellipse({0, -57}, 21, 23, light);
+            Quad({-17, -57}, {17, -57}, {29, -5}, {-29, -5}, cloth);
+            Ellipse({0, -5}, 29, 5, cloth);
+            Triangle({-17, -53}, {-29, -5}, {-10, -7}, shade);
+            Triangle({8, -50}, {17, -5}, {25, -6}, shade);
+            Triangle({-1, -48}, {-9, -5}, {7, -5}, light);
+            Ellipse({0, -59}, 14, 17, shade);
+            Ellipse({0, -58}, 10, 13, fur);
+            Ellipse({1, -51}, 9, 7, {0.66f, 0.48f, 0.31f});
+            Ellipse({1, -49}, 4, 2.5f, {0.12f, 0.10f, 0.08f});
+            Ellipse({-5, -61}, 2, 3, {0.09f, 0.08f, 0.06f});
+            Ellipse({6, -61}, 2, 3, {0.09f, 0.08f, 0.06f});
+            Line({-15, -48}, {0, -40}, 5, light);
+            Line({0, -40}, {15, -49}, 5, light);
+            break;
+        }
         case Model::Wall:
             Surface({0, 14}, {28, 0}, {28, -30}, {0, -16}, {0.28f, 0.33f, 0.3f}, 1, 1, 1);
             Surface({-28, 0}, {0, 14}, {0, -16}, {-28, -30}, {0.39f, 0.43f, 0.36f}, 1, 1, 1);
@@ -247,6 +273,33 @@ void Renderer::CreateModels()
 void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, float opacity)
 {
     ProfileScope profileScope(ProfileMetric::RendererModelDraw);
+    const char* resource = model == Model::Rose       ? "Cat/Idle/0"
+                           : model == Model::Creature ? "Ape/Death/7"
+                           : model == Model::Crate    ? "Crate"
+                           : model == Model::Stone    ? "Rock"
+                           : model == Model::Plant    ? "Grass"
+                                                      : nullptr;
+    if (resource)
+    {
+        bool character = model == Model::Rose || model == Model::Creature;
+        float size = character ? 81 : model == Model::Crate ? 20 : 14;
+        Vec2 anchor = origin;
+        if (!character)
+        {
+            anchor.y -= size * scale * 0.5f;
+        }
+        if (ResourceMesh(resource,
+                         anchor,
+                         size * scale,
+                         size * scale,
+                         size * scale,
+                         character ? 0 : -1,
+                         angle,
+                         {1, 1, 1, opacity}))
+        {
+            return;
+        }
+    }
     int index = static_cast<int>(model);
     if (index < 0 || index >= static_cast<int>(Model::Count))
         return;
@@ -264,6 +317,13 @@ void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, flo
 void Renderer::AggressiveCreature(
     Vec2 origin, float scale, float upright, float walkPhase, bool faceLeft, bool aggressive)
 {
+    const char* clip = aggressive ? "Alert/" : "Walk/";
+    int frame = int(std::abs(walkPhase) * 1.2732395f) % 8;
+    if (ResourceMesh(std::string("Ape/") + clip + std::to_string(frame), origin,
+                     70 * scale, 70 * scale, 70 * scale, faceLeft ? 1 : 2))
+    {
+        return;
+    }
     float rise = (std::max)(0.0f, (std::min)(1.0f, upright));
     rise = rise * rise * (3 - 2 * rise);
     float step = 0.5f + 0.5f * std::sin(walkPhase);

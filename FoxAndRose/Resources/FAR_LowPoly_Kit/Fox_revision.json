@@ -1,0 +1,20 @@
+{
+  "version": "0.3",
+  "ears": "larger triangular ears embedded in head",
+  "head_vertical_scale_above_muzzle_anchor": 0.88,
+  "tail_attachment_m": [
+    0,
+    0.29,
+    1.02
+  ],
+  "arms": {
+    "L": {
+      "upper_length_m": 0.3999999761581421,
+      "lower_length_m": 0.40000003576278687
+    },
+    "R": {
+      "upper_length_m": 0.3999999761581421,
+      "lower_length_m": 0.40000003576278687
+    }
+  }
+}

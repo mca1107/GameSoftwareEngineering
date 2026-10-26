@@ -1,0 +1,140 @@
+#include "stdafx.h"
+#include "Renderer.h"
+#include <windows.h>
+#include <fstream>
+#include <iostream>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <sstream>
+#include <cstring>
+
+void Renderer::LoadResourceMeshes()
+{
+    wchar_t executable[32768]{};
+    DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+    if (!length || length >= 32768)
+    {
+        return;
+    }
+    std::wstring path(executable, length);
+    path =
+        path.substr(0, path.find_last_of(L"\\/") + 1) + L"Resources\\FAR_LowPoly_Kit\\meshes.far";
+    std::ifstream input(path.c_str(), std::ios::binary);
+    char magic[8]{};
+    std::uint32_t count = 0;
+    input.read(magic, 8);
+    input.read(reinterpret_cast<char*>(&count), 4);
+    if (!input || std::memcmp(magic, "FARMESH1", 8) != 0 || count > 1024)
+    {
+        std::cerr << "Resources: mesh library missing/invalid; using procedural fallback.\n";
+        return;
+    }
+    decltype(m_ResourceMeshes) loaded;
+    for (std::uint32_t i = 0; i < count; ++i)
+    {
+        std::uint32_t nameSize = 0, vertices = 0;
+        input.read(reinterpret_cast<char*>(&nameSize), 4);
+        input.read(reinterpret_cast<char*>(&vertices), 4);
+        if (!input || !nameSize || nameSize > 128 || !vertices || vertices > 100000 || vertices % 3)
+        {
+            return;
+        }
+        std::string name(nameSize, '\0');
+        input.read(&name[0], nameSize);
+        std::vector<ResourceVertex> mesh(vertices);
+        input.read(reinterpret_cast<char*>(mesh.data()), vertices * sizeof(ResourceVertex));
+        if (!input)
+        {
+            return;
+        }
+        for (const auto& vertex : mesh)
+        {
+            if (!std::isfinite(vertex.x) || !std::isfinite(vertex.y) || !std::isfinite(vertex.z))
+            {
+                return;
+            }
+        }
+        loaded.emplace(name, std::move(mesh));
+    }
+    m_ResourceMeshes.swap(loaded);
+    std::cout << "Resources: loaded " << m_ResourceMeshes.size() << " mesh frames.\n";
+}
+
+bool Renderer::ResourceMesh(const std::string& name,
+                            Vec2 origin,
+                            float width,
+                            float depth,
+                            float height,
+                            int direction,
+                            float angle,
+                            Color tint)
+{
+    auto source = m_ResourceMeshes.find(name);
+    if (source == m_ResourceMeshes.end())
+    {
+        return false;
+    }
+    // The cache stores local projected triangles, never screen/camera positions.
+    std::ostringstream key;
+    key << name << ':' << width << ':' << depth << ':' << height << ':' << direction;
+    auto found = m_ResourceProjections.find(key.str());
+    if (found == m_ResourceProjections.end())
+    {
+        struct Face
+        {
+            Vertex vertices[3];
+            float depth = 0;
+        };
+
+        std::vector<Face> faces;
+        const float yaw[] = {-0.785398f, 0.785398f, -2.356194f, 2.356194f};
+        float rotation = direction >= 0 ? yaw[(std::min)(3, direction)] : 0;
+        float cs = std::cos(rotation), sn = std::sin(rotation);
+        const auto& mesh = source->second;
+        for (size_t i = 0; i < mesh.size(); i += 3)
+        {
+            Face face;
+            for (int j = 0; j < 3; ++j)
+            {
+                const auto& v = mesh[i + j];
+                float x = (v.x * cs - v.y * sn) * width;
+                float y = (v.x * sn + v.y * cs) * depth;
+                float z = v.z * height;
+                face.vertices[j] = {x - y, (x + y) * 0.5f - z, 0, 0, v.r, v.g, v.b, v.a};
+                face.depth += x + y + 2 * z;
+            }
+            faces.push_back(face);
+        }
+        std::stable_sort(faces.begin(),
+                         faces.end(),
+                         [](const Face& a, const Face& b)
+                         {
+                             return a.depth < b.depth;
+                         });
+        std::vector<Vertex> projected;
+        projected.reserve(mesh.size());
+        for (const auto& face : faces)
+        {
+            projected.insert(projected.end(), face.vertices, face.vertices + 3);
+        }
+        if (m_ResourceProjections.size() >= 512)
+        {
+            m_ResourceProjections.clear();
+        }
+        found = m_ResourceProjections.emplace(key.str(), std::move(projected)).first;
+    }
+    float cs = std::cos(angle), sn = std::sin(angle);
+    for (Vertex vertex : found->second)
+    {
+        float x = vertex.x, y = vertex.y;
+        vertex.x = origin.x + x * cs - y * sn;
+        vertex.y = origin.y + x * sn + y * cs;
+        vertex.r *= tint.r;
+        vertex.g *= tint.g;
+        vertex.b *= tint.b;
+        vertex.a *= tint.a;
+        m_Vertices.push_back(vertex);
+    }
+    return true;
+}

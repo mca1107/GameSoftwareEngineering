@@ -57,6 +57,7 @@
     </ClCompile>
     <ClCompile Include="BookMenu.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="RendererScene.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="RendererResources.cpp" />
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

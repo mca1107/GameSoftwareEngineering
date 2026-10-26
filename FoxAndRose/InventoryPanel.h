@@ -13,12 +13,13 @@ struct InventoryStatus
     int experience = 0;
     int attack = 18;
     int maxHp = 100;
+    int hp = 100;
     int defense = 2;
     std::wstring effects = L"없음";
     std::array<bool, 4> skillsUnlocked{{true, false, false, false}};
     bool showSampleEffect = true;
-    // Stones, medicine, scrap, preserved food, household supplies.
-    std::array<int, 5> items{};
+    // Stones, medicine, scrap, preserved food, household supplies, creature hide.
+    std::array<int, 6> items{};
     unsigned mapPieces = 0;
 };
 
@@ -53,11 +54,12 @@ inline void DrawInventoryPanel(Renderer& r,
     float gridLeft = left + w - 28 - cell * 5 - 32, gridTop = top + 74;
     r.Text(gridLeft, top + 18, L"인벤토리", {0.78f, 0.83f, 0.72f});
     int hovered = -1;
-    static const wchar_t* names[] = {L"돌", L"회복약", L"고철", L"보존식", L"생필품"};
+    static const wchar_t* names[] = {
+        L"돌", L"회복약", L"고철", L"보존식", L"생필품", L"크리처 가죽"};
     for (int slot = 0; slot < 30; ++slot)
     {
         // First twenty slots are ordinary items; the last ten are story-only.
-        int i = slot < 3 ? slot : (slot >= 20 && slot < 22 ? slot - 17 : -1);
+        int i = slot < 3 ? slot : slot == 3 ? 5 : (slot >= 20 && slot < 22 ? slot - 17 : -1);
         float x = gridLeft + (slot % 5) * (cell + 8);
         float y = gridTop + (slot / 5) * (cell + 8) + (slot >= 20 ? 20 : 0);
         bool occupied = i >= 0 && i < static_cast<int>(status.items.size()) && status.items[i] > 0;
@@ -102,6 +104,11 @@ inline void DrawInventoryPanel(Renderer& r,
         {
             r.Rect(cx - 14 * s, cy - 6 * s, 28 * s, 20 * s, {0.65f, 0.79f, 0.71f});
             r.Rect(cx - 3 * s, cy - 6 * s, 6 * s, 20 * s, {0.36f, 0.48f, 0.4f});
+        }
+        else if (i == 5)
+        {
+            r.Ellipse({cx, cy}, 17 * s, 11 * s, {0.48f, 0.32f, 0.19f});
+            r.Ellipse({cx - 5 * s, cy - 2 * s}, 7 * s, 5 * s, {0.62f, 0.44f, 0.28f});
         }
         else
         {
