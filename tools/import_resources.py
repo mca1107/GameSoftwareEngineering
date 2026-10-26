@@ -116,15 +116,18 @@ class Glb:
 
 def main():
     entries = []
-    for name in ['Fox','Cat','Ape','Bear']:
+    for name in ['Fox','Cat','Ape','Bear','Merchant']:
         glb = Glb(name)
         base = glb.geometry('Idle',0)
         low, high = base[:,:3].min(0), base[:,:3].max(0)
         origin = np.array([(low[0]+high[0])/2, (low[1]+high[1])/2, low[2]])
         height = high[2]-low[2]
-        for clip in ['Idle','Walk','Run','Death']:
+        clips = ['Idle','Walk','Run','Death']
+        if name == 'Merchant':
+            clips += ['Talk', 'Trade']
+        for clip in clips:
             for frame in range(8):
-                mesh = glb.geometry(clip, frame/7 if clip == 'Death' else frame/8)
+                mesh = glb.geometry(clip, frame/7 if clip in ('Death', 'Trade') else frame/8)
                 mesh[:,:3] = (mesh[:,:3]-origin)/height
                 entries.append((f'{name}/{clip}/{frame}',mesh))
         if name == 'Ape':

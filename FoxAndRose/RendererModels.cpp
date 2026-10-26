@@ -273,6 +273,19 @@ void Renderer::CreateModels()
 void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, float opacity)
 {
     ProfileScope profileScope(ProfileMetric::RendererModelDraw);
+    if (model == Model::Merchant &&
+        ResourceMesh("Merchant/Idle/" + std::to_string(int(m_Time * 4) % 8),
+                     origin,
+                     100 * scale,
+                     100 * scale,
+                     100 * scale,
+                     0,
+                     angle,
+                     {1, 1, 1, opacity}))
+    {
+        return;
+    }
+
     const char* resource = model == Model::Rose       ? "Cat/Idle/0"
                            : model == Model::Creature ? "Ape/Death/7"
                            : model == Model::Crate    ? "Crate"
