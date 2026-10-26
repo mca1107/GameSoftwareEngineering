@@ -1,0 +1,35 @@
+{
+  "version": "0.5",
+  "elbow_loop_heights_m": [
+    1.08,
+    1.13,
+    1.17,
+    1.2,
+    1.23,
+    1.27,
+    1.32
+  ],
+  "knee_loop_heights_m": [
+    0.39,
+    0.41,
+    0.45,
+    0.48,
+    0.5,
+    0.52,
+    0.55,
+    0.59,
+    0.61
+  ],
+  "skinning": "normalized smoothstep weights; linear blend skinning compatible with GLB",
+  "original_actions_preserved": 8,
+  "review_clip": "Joint_Check",
+  "meshes": 37,
+  "triangles": 4064,
+  "added_bones": [
+    "hand.L",
+    "hand.R",
+    "foot.L",
+    "foot.R"
+  ],
+  "normalized_skin_weights_verified": true
+}
