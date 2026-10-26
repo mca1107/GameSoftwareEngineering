@@ -327,13 +327,22 @@ void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, flo
     }
 }
 
-void Renderer::AggressiveCreature(
-    Vec2 origin, float scale, float upright, float walkPhase, bool faceLeft, bool aggressive)
+void Renderer::AggressiveCreature(Vec2 origin,
+                                  float scale,
+                                  float upright,
+                                  float walkPhase,
+                                  bool faceLeft,
+                                  bool aggressive,
+                                  int facing)
 {
     const char* clip = aggressive ? "Alert/" : "Walk/";
     int frame = int(std::abs(walkPhase) * 1.2732395f) % 8;
-    if (ResourceMesh(std::string("Ape/") + clip + std::to_string(frame), origin,
-                     70 * scale, 70 * scale, 70 * scale, faceLeft ? 1 : 2))
+    if (ResourceMesh(std::string("Ape/") + clip + std::to_string(frame),
+                     origin,
+                     70 * scale,
+                     70 * scale,
+                     70 * scale,
+                     facing >= 0 ? facing : (faceLeft ? 1 : 2)))
     {
         return;
     }

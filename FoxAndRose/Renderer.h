@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <string>
 #include <cstdint>
 #include <vector>
@@ -53,6 +54,17 @@ struct Color
     }
 };
 
+inline int FacingFromMovement(Vec2 delta, int previous = 0)
+{
+    if (std::abs(delta.x) + std::abs(delta.y) < 0.0001f)
+    {
+        return previous;
+    }
+    float horizontal = delta.x - delta.y, vertical = delta.x + delta.y;
+    return std::abs(horizontal) > std::abs(vertical) ? (horizontal < 0 ? 1 : 2)
+                                                     : (vertical < 0 ? 3 : 0);
+}
+
 // Existing shader/VBO renderer extended with batched screen-space primitives.
 class Renderer
 {
@@ -89,16 +101,27 @@ public:
         Count
     };
     void DrawModel(Model model, Vec2 origin, float scale = 1, float angle = 0, float opacity = 1);
-    void AggressiveCreature(
-        Vec2 origin, float scale, float upright, float walkPhase, bool faceLeft, bool aggressive);
+    void AggressiveCreature(Vec2 origin,
+                            float scale,
+                            float upright,
+                            float walkPhase,
+                            bool faceLeft,
+                            bool aggressive,
+                            int facing = -1);
     bool BeginShadows();
     void EndShadows();
     void FinishWorld(float time);
     void Surface(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color, int material, float u, float v);
     void Character(
         Vec2 feet, float scale, int direction, int frame, bool caretaker, Color tint = Color());
-    bool ResourceMesh(const std::string& name, Vec2 origin, float width, float depth, float height,
-                      int direction = -1, float angle = 0, Color tint = Color());
+    bool ResourceMesh(const std::string& name,
+                      Vec2 origin,
+                      float width,
+                      float depth,
+                      float height,
+                      int direction = -1,
+                      float angle = 0,
+                      Color tint = Color());
     void Flush();
     void Triangle(Vec2 a, Vec2 b, Vec2 c, Color color);
     void Quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);
@@ -147,10 +170,12 @@ private:
     void CreateCharacterAtlas();
     void CreateModels();
     void LoadResourceMeshes();
+
     struct ResourceVertex
     {
         float x, y, z, r, g, b, a;
     };
+
     std::map<std::string, std::vector<ResourceVertex>> m_ResourceMeshes;
     std::map<std::string, std::vector<Vertex>> m_ResourceProjections;
     std::vector<Vertex> m_Models[static_cast<int>(Model::Count)];

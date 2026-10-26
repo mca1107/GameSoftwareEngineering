@@ -48,6 +48,7 @@ public:
         bool active = true, medicine = false;
         bool huntingLoot = false;
         int village = -1;
+        int facing = 0;
     };
     std::vector<Unit*> units;
     RpgProgression stats;
@@ -207,6 +208,51 @@ public:
         }
     }
 
+    // Characters are solid, while pickups, projectiles and effects remain passable.
+    void MoveCharacter(Vec2& position, Vec2 delta, Unit* self = nullptr, Vec2 player = {})
+    {
+        const float radius = self ? (self->kind == Kind::Enemy ? 0.40f : 0.37f) : 0.28f;
+        const int steps = (std::max)(1, int(std::ceil(WorldMap::Distance({}, delta) / 0.08f)));
+        for (int step = 0; step < steps; ++step)
+        {
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                Vec2 candidate = position;
+                SharedWorldMap().Move(candidate,
+                                      axis == 0 ? Vec2{delta.x / steps, 0}
+                                                : Vec2{0, delta.y / steps},
+                                      radius);
+                auto overlaps = [&](Vec2 other, float otherRadius)
+                {
+                    float next = WorldMap::Distance(candidate, other);
+                    // Permit escape from a pre-existing overlap, but never deepen it.
+                    return next < radius + otherRadius &&
+                           next < WorldMap::Distance(position, other) + 0.000001f;
+                };
+                bool blocked = self && overlaps(player, 0.28f);
+                for (const Unit* other : units)
+                {
+                    if (blocked)
+                    {
+                        break;
+                    }
+                    if (other == self || !other->active ||
+                        (other->kind != Kind::Enemy && other->kind != Kind::Merchant &&
+                         other->kind != Kind::Resident))
+                    {
+                        continue;
+                    }
+                    blocked = overlaps(other->LocalPosition(),
+                                       other->kind == Kind::Enemy ? 0.40f : 0.37f);
+                }
+                if (!blocked)
+                {
+                    position = candidate;
+                }
+            }
+        }
+    }
+
     void Update(float dt, Vec2 player, float time)
     {
 #ifdef FAR_ACTOR_SCENE
@@ -235,7 +281,8 @@ public:
                 {
                     Vec2 target{u->home.x + std::sin(time * 0.3f + u->home.x) * 1.0f, u->home.y};
                     Vec2 d = Direction(u->LocalPosition(), target);
-                    map.Move(u->LocalPosition(), {d.x * dt * 0.35f, d.y * dt * 0.35f});
+                    MoveCharacter(
+                        u->LocalPosition(), {d.x * dt * 0.35f, d.y * dt * 0.35f}, u, player);
                 }
             }
             else if (u->kind == Kind::Enemy)
@@ -251,7 +298,8 @@ public:
                 Vec2 before = u->LocalPosition();
                 if (u->stagger > 0)
                 {
-                    map.Move(u->LocalPosition(), {u->velocity.x * dt, u->velocity.y * dt});
+                    MoveCharacter(
+                        u->LocalPosition(), {u->velocity.x * dt, u->velocity.y * dt}, u, player);
                     u->velocity.x *= std::exp(-10 * dt);
                     u->velocity.y *= std::exp(-10 * dt);
                     u->stagger -= dt;
@@ -266,7 +314,18 @@ public:
                         goal = PathGoal(u->LocalPosition());
                     Vec2 d = Direction(u->LocalPosition(), goal);
                     float speed = aggressive ? (1.0f * 36 / 28) : (0.55f * 36 / 28);
-                    map.Move(u->LocalPosition(), {d.x * dt * speed, d.y * dt * speed});
+                    MoveCharacter(
+                        u->LocalPosition(), {d.x * dt * speed, d.y * dt * speed}, u, player);
+                }
+                if (u->stagger <= 0)
+                {
+                    Vec2 direction{u->LocalPosition().x - before.x,
+                                   u->LocalPosition().y - before.y};
+                    if (aggressive && WorldMap::Distance({}, direction) < 0.0001f)
+                    {
+                        direction = {player.x - before.x, player.y - before.y};
+                    }
+                    u->facing = FacingFromMovement(direction, u->facing);
                 }
                 u->phase += WorldMap::Distance(before, u->LocalPosition()) * 7;
                 if (WorldMap::Distance(player, u->LocalPosition()) < 0.9f && u->cooldown <= 0 &&
@@ -323,8 +382,7 @@ public:
         {
             bool alert = WorldMap::Distance(player, u.LocalPosition()) < 9;
             r.Ellipse(screen, 16 * scale, 7 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
-            r.AggressiveCreature(
-                screen, scale, u.upright, u.phase, u.LocalPosition().x < player.x, alert);
+            r.AggressiveCreature(screen, scale, u.upright, u.phase, u.facing == 1, alert, u.facing);
             if (u.flash > 0)
                 r.Ellipse({screen.x, screen.y - 15 * scale},
                           18 * scale,

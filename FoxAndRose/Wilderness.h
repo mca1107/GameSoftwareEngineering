@@ -226,7 +226,7 @@ public:
             else
             {
                 Vec2 before = position;
-                SharedWorldMap().Move(position, delta);
+                m_Combat.MoveCharacter(position, delta);
                 moving = WorldMap::Distance(before, position) > 0.0001f;
                 Reveal();
             }
