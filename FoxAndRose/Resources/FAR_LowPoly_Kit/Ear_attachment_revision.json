@@ -1,0 +1,51 @@
+{
+  "Fox": {
+    "version": "0.7",
+    "root_verification": {
+      "L": {
+        "all_root_vertices_inside_head": true,
+        "checked_vertices": 10
+      },
+      "R": {
+        "all_root_vertices_inside_head": true,
+        "checked_vertices": 10
+      }
+    },
+    "bound_to": "head",
+    "preserved_actions": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right",
+      "Attack",
+      "Hit",
+      "Death",
+      "Joint_Check"
+    ]
+  },
+  "Cat": {
+    "version": "0.5",
+    "root_verification": {
+      "L": {
+        "all_root_vertices_inside_head": true,
+        "checked_vertices": 4
+      },
+      "R": {
+        "all_root_vertices_inside_head": true,
+        "checked_vertices": 4
+      }
+    },
+    "bound_to": "head",
+    "preserved_actions": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right",
+      "Attack",
+      "Hit",
+      "Death"
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "Fox": {
+    "version": "0.4",
+    "meshes": 47,
+    "triangles": 3176,
+    "actions": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right",
+      "Attack",
+      "Hit",
+      "Death"
+    ],
+    "scarf_present": true,
+    "new_garments": "continuous weighted sleeves and jogger legs, hood, cords, cuffs, pocket, ribbing"
+  },
+  "Cat": {
+    "version": "0.3",
+    "meshes": 63,
+    "triangles": 3750,
+    "actions": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right",
+      "Attack",
+      "Hit",
+      "Death"
+    ],
+    "scarf_present": false,
+    "new_garments": "continuous weighted sleeves and jogger legs, hood, cords, cuffs, pocket, ribbing"
+  }
+}

@@ -273,9 +273,9 @@ void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, flo
     if (model == Model::Merchant &&
         ResourceMesh("Merchant/Idle/" + std::to_string(int(m_Time * 4) % 8),
                      origin,
-                     100 * scale,
-                     100 * scale,
-                     100 * scale,
+                     81 * scale,
+                     81 * scale,
+                     81 * scale,
                      0,
                      angle,
                      {1, 1, 1, opacity}))

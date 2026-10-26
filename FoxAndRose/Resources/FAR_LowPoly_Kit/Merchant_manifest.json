@@ -1,11 +1,11 @@
 {
   "asset": "Merchant",
-  "version": "1.0",
+  "version": "1.1",
   "species": "kangaroo",
   "fps": 30,
   "forward_blender": "-Y",
   "units": "meters",
-  "rig_standard": "FAR_Merchant_Kangaroo_v1",
+  "rig_standard": "FAR_Merchant_Kangaroo_v1_1",
   "clips": [
     {
       "name": "Idle",
@@ -60,5 +60,11 @@
   ],
   "triangles": 1858,
   "meshes": 19,
-  "integration": "Standalone GLB; meshes.far unchanged"
+  "integration": "Standalone GLB; meshes.far unchanged",
+  "uniform_scale_from_v1": 0.8904593639575972,
+  "height_m": 2.52,
+  "comparison_heights_m": {
+    "Fox": 2.62,
+    "Cat": 2.42
+  }
 }
