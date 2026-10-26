@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fox And Rose · 모니터링</title>
+<style>
+:root { color-scheme: dark; font-family: "Malgun Gothic", sans-serif; background: #101918; color: #e8ede7; }
+body { max-width: 1040px; margin: 40px auto; padding: 0 24px; }
+h1 { font-size: 25px; margin-bottom: 12px; }
+p { line-height: 1.7; }
+#connection { color: #e8c987; }
+#summary { padding: 18px; background: #253b35; border-radius: 8px; font-size: 19px; }
+#stages { display: grid; grid-template-columns: repeat(auto-fit,minmax(290px,1fr)); gap: 16px; }
+article { background: #1b2926; border: 1px solid #354b43; border-radius: 8px; padding: 20px; }
+article.current { border-color: #d9b873; }
+h2 { font-size: 19px; margin: 0 0 12px; color: #e8c987; }
+.meta { color: #a9b9b0; font-size: 13px; }
+.npc { margin: 10px 0; }
+.stale { opacity: .55; }
+[hidden] { display: none !important; }
+nav { display: flex; gap: 10px; margin: 24px 0; flex-wrap: wrap; }
+button { padding: 12px 20px; border: 1px solid #64786b; border-radius: 6px; background: #1b2926; color: #e8ede7; cursor: pointer; font: inherit; }
+button[aria-selected="true"] { background: #d9b873; color: #18251f; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(290px,1fr)); gap: 16px; }
+.status-sheet { background: #303956; border-color: #96a1c9; }
+.status-row { display: flex; align-items: center; gap: 16px; margin: 18px 0; }
+.level { white-space: nowrap; color: #f3d686; font-size: 23px; }
+.meter { position: relative; height: 28px; background: #151a2e; flex: 1; min-width: 80px; overflow: hidden; border-radius: 3px; }
+.meter-fill { height: 100%; background: #628eac; }
+.meter.hp .meter-fill { background: #95734a; }
+.meter-label { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: white; text-shadow: 0 1px 3px #000; }
+.stats-line { display: flex; justify-content: space-between; gap: 8px; color: #f3d686; font-weight: bold; }
+.icon-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+.status-icon { position: relative; width: 54px; height: 54px; display: grid; place-items: center; border: 2px solid #a1aacf; background: #1c283d; color: #edca76; font-size: 30px; cursor: help; }
+.status-icon.locked { background: #202333; color: #717587; border-color: #636a83; }
+.lock { position: absolute; bottom: 2px; right: 2px; font-size: 10px; background: #343a50; color: #d2d6e0; padding: 1px 3px; }
+.icon-tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 2; width: max-content; max-width: 220px; white-space: pre-line; padding: 10px; background: #101723; color: #fff; font-size: 13px; border: 1px solid #a1aacf; }
+.status-icon:hover .icon-tip, .status-icon:focus .icon-tip { display: block; }
+.inventory-list { padding: 0; list-style: none; }
+.inventory-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #465249; }
+.inventory-section { color: #e8c987; font-size: 16px; margin-top: 24px; }
+</style>
+<h1>Fox And Rose · 모니터링</h1>
+<p id="connection" role="status">게임에 연결 중…</p>
+<nav role="tablist" aria-label="모니터링 정보">
+<button id="tab-progress" role="tab" aria-selected="true" aria-controls="panel-progress">게임 진행 상태</button>
+<button id="tab-player" role="tab" aria-selected="false" aria-controls="panel-player" tabindex="-1">플레이어 상태</button>
+<button id="tab-map" role="tab" aria-selected="false" aria-controls="panel-map" tabindex="-1">맵 상태</button>
+</nav>
+<main id="dashboard">
+<section id="panel-progress" role="tabpanel" aria-labelledby="tab-progress"><div id="progress" class="cards">첫 JSON 메시지를 기다리고 있습니다.</div></section>
+<section id="panel-player" role="tabpanel" aria-labelledby="tab-player" hidden><div id="player" class="cards">첫 JSON 메시지를 기다리고 있습니다.</div></section>
+<section id="panel-map" role="tabpanel" aria-labelledby="tab-map" hidden>
+<p class="meta">생성된 개체 기준 · 비활성 지역의 NPC 포함 · 사망한 몬스터 제외 · 플레이어 제외</p>
+<p id="summary">첫 JSON 메시지를 기다리고 있습니다.</p>
+<div id="stages"></div>
+</section>
+</main>
+<script>
+"use strict";
+const connection = document.getElementById("connection");
+const summary = document.getElementById("summary");
+const stages = document.getElementById("stages");
+const dashboard = document.getElementById("dashboard");
+const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+function selectTab(selected) {
+    for (const tab of tabs) {
+        const active = tab === selected;
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+    }
+}
+tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => selectTab(tab));
+    tab.addEventListener("keydown", event => {
+        let next = index;
+        if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+        else if (event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        selectTab(tabs[next]);
+        tabs[next].focus();
+    });
+});
+function text(tag, value, cls) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    if (cls) node.className = cls;
+    return node;
+}
+function render(data) {
+    if (data.schemaVersion !== 1 || !Array.isArray(data.stages) ||
+        !Number.isInteger(data.npcCount) || !Number.isInteger(data.monsterCount)) {
+        throw new Error("지원하지 않는 JSON 형식");
+    }
+    if (!data.player || !Array.isArray(data.player.skills) || !Array.isArray(data.player.items) || !data.progress) {
+        throw new Error("플레이어/진행 정보 형식 오류");
+    }
+    renderDetails(data);
+    const fragment = document.createDocumentFragment();
+    for (const stage of data.stages) {
+        if (!Array.isArray(stage.npcs)) throw new Error("NPC 목록 형식 오류");
+        const card = text("article", "", stage.id === data.activeStage ? "current" : "");
+        card.append(text("h2", (stage.id >= 9 ? "일반 마을 " + (stage.id - 8) : "Stage " + stage.id) + " : " + stage.status));
+        card.append(text("p", stage.name + (stage.loaded ? " · 생성됨" : " · 아직 생성되지 않음"), "meta"));
+        if (stage.atmosphere) {
+            card.append(text("p", "분위기: " + stage.atmosphere));
+            card.append(text("p", "건물 " + stage.buildingCount + "채"));
+        }
+        for (const npc of stage.npcs) {
+            card.append(text("p", npc.name + " : " + npc.status, "npc"));
+        }
+        if (!stage.npcs.length) card.append(text("p", "생성된 NPC 없음", "meta"));
+        card.append(text("p", "NPC는 총 " + stage.npcCount + "명, 몬스터는 총 " + stage.monsterCount + "마리"));
+        fragment.append(card);
+    }
+    stages.replaceChildren(fragment);
+    summary.textContent = "NPC는 총 " + data.npcCount + "명, 몬스터는 총 " + data.monsterCount + "마리";
+    const state = data.simulationRunning ? "진행 중" : "정지 중";
+    connection.textContent = "연결됨 · " + data.screen + " · " + state +
+        " · 갱신 " + new Date(data.timestampMs).toLocaleTimeString("ko-KR");
+    stages.classList.remove("stale");
+    summary.classList.remove("stale");
+    dashboard.classList.remove("stale");
+}
+function card(title, lines) {
+    const result = text("article", "");
+    result.append(text("h2", title));
+    for (const line of lines) result.append(text("p", line));
+    return result;
+}
+function renderDetails(data) {
+    const p = data.player;
+    const player = document.getElementById("player");
+    const snapshot = JSON.stringify([p, data.progress.mapPieces]);
+    if (player.dataset.snapshot !== snapshot) {
+        if (!p.available) {
+            player.replaceChildren(card("플레이어", ["게임 시작 전입니다."]));
+        } else {
+            const items = ["돌", "회복약", "고철", "식료품(보존식)", "생필품", "크리처 가죽"];
+            const sheet = card("스테이터스", []);
+            sheet.classList.add("status-sheet");
+            const levelRow = text("div", "", "status-row");
+            const previous = 50 * p.level * (p.level - 1);
+            const needed = p.nextLevelExperience - previous;
+            levelRow.append(text("span", "LV " + p.level, "level"),
+                meter(p.nextLevelExperience ? p.experience - previous : 1,
+                    p.nextLevelExperience ? needed : 1,
+                    p.nextLevelExperience ? (p.experience - previous) + " / " + needed : "MAX"));
+            sheet.append(levelRow, text("p", "누적 경험치 " + p.experience, "meta"));
+            const hpRow = text("div", "", "status-row");
+            hpRow.append(text("span", "HP"), meter(p.hp, p.maxHp, p.hp + " / " + p.maxHp, "hp"));
+            const stats = text("div", "", "stats-line");
+            stats.append(text("span", "MHP " + p.maxHp), text("span", "ATK " + p.attack), text("span", "DFS " + p.defense));
+            sheet.append(hpRow, stats, text("h3", "스킬", "inventory-section"));
+            const skills = text("div", "", "icon-row");
+            const symbols = ["➤", "✦", "◉", "✚"];
+            p.skills.forEach((open, i) => skills.append(statusIcon(symbols[i],
+                "스킬" + (i + 1) + " · " + (open ? "해금" : "잠김") + "\n샘플 스킬", !open)));
+            sheet.append(skills);
+            const effects = text("div", "", "icon-row");
+            if (p.sampleEffect) effects.append(statusIcon("▤", "10:00\n튜토리얼 중 (고정된 샘플 효과)"));
+            if (p.effects && p.effects !== "없음") effects.append(statusIcon("◇", p.effects));
+            if (effects.childElementCount) sheet.append(text("h3", "적용 효과", "inventory-section"), effects);
+            const inventory = card("소지 아이템", []);
+            for (const [title, indices] of [["일반 아이템", [0, 1, 2, 5]], ["특수 아이템 · 스토리", [3, 4]]]) {
+                inventory.append(text("h3", title, "inventory-section"));
+                const list = text("ul", "", "inventory-list");
+                for (const i of indices) {
+                    if (p.items[i] > 0) {
+                        const item = text("li", "");
+                        item.append(text("span", items[i]), text("strong", p.items[i] + "개"));
+                        list.append(item);
+                    }
+                }
+                if (title.startsWith("특수")) {
+                    const count = Array.from({length: 8}, (_, i) => (data.progress.mapPieces >> i) & 1).reduce((a, b) => a + b, 0);
+                    if (count) {
+                        const item = text("li", "");
+                        item.append(text("span", count === 8 ? "지도" : count === 1 ? "지도 조각" : "지도 조각들"), text("strong", count + " / 8"));
+                        list.append(item);
+                    }
+                }
+                if (!list.childElementCount) list.append(text("li", "소지한 아이템 없음"));
+                inventory.append(list);
+            }
+            player.replaceChildren(sheet, inventory);
+        }
+        player.dataset.snapshot = snapshot;
+    }
+    const progress = data.progress;
+    const collected = [];
+    for (let i = 1; i <= 8; ++i) {
+        const bit = 1 << (i - 1);
+        if (progress.mapPieces & bit) collected.push(i);
+    }
+    const current = data.stages.find(stage => stage.id === data.activeStage);
+    document.getElementById("progress").replaceChildren(
+        card("현재 여정", ["진행 여부: " + (!progress.started ? "게임 시작 전" : progress.ending !== "미정" ? "종료" : "진행 중"),
+            "현재 지역: " + (current ? current.name : "없음"),
+            "엔딩: " + progress.ending]),
+        card("지도 조각", ["수집: " + collected.length + " / 8",
+            collected.length ? "획득 조각: " + collected.join(", ") : "획득한 지도 조각 없음"]));
+}
+function meter(value, maximum, label, kind = "") {
+    const bar = text("div", "", "meter " + kind);
+    bar.setAttribute("role", "progressbar");
+    bar.setAttribute("aria-label", kind === "hp" ? "체력" : "경험치");
+    bar.setAttribute("aria-valuemin", "0");
+    bar.setAttribute("aria-valuemax", String(Math.max(1, maximum)));
+    bar.setAttribute("aria-valuenow", String(Math.max(0, Math.min(value, Math.max(1, maximum)))));
+    const fill = text("div", "", "meter-fill");
+    fill.style.width = Math.max(0, Math.min(100, value / Math.max(1, maximum) * 100)) + "%";
+    bar.append(fill, text("span", label, "meter-label"));
+    return bar;
+}
+function statusIcon(symbol, description, locked = false) {
+    const icon = text("div", symbol, "status-icon" + (locked ? " locked" : ""));
+    icon.tabIndex = 0;
+    icon.setAttribute("role", "img");
+    icon.setAttribute("aria-label", description);
+    if (locked) icon.append(text("span", "잠김", "lock"));
+    icon.append(text("span", description, "icon-tip"));
+    return icon;
+}
+async function poll() {
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), 2500);
+    try {
+        const response = await fetch("/api/state", {cache:"no-store", signal:abort.signal});
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        render(await response.json());
+    } catch (error) {
+        connection.textContent = "연결 끊김 · 게임 실행 여부를 확인하세요. 마지막 수신 정보가 표시됩니다.";
+        stages.classList.add("stale");
+        summary.classList.add("stale");
+        dashboard.classList.add("stale");
+    } finally {
+        clearTimeout(timeout);
+        setTimeout(poll, 500);
+    }
+}
+poll();
+</script>
+</html>

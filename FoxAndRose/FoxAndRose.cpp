@@ -13,6 +13,7 @@ but WITHOUT ANY WARRANTY.
 #include "Chapter1.h"
 #include "Chapter2.h"
 #include "Wilderness.h"
+#include "MonitoringServer.h"
 #include "Dependencies/freeglut.h"
 #include <windows.h>
 #include <memory>
@@ -32,6 +33,7 @@ enum class Screen
 };
 Screen screen = Screen::Main;
 BookMenu bookMenu;
+MonitoringServer monitoringServer;
 InventoryViewState inventoryView;
 std::unique_ptr<Renderer> renderer;
 std::unique_ptr<Chapter1> chapter1;
@@ -72,6 +74,7 @@ unsigned char Normalize(unsigned char key)
 
 void Close()
 {
+    monitoringServer.Stop();
     chapter1.reset();
     chapter2.reset();
     wilderness.reset();
@@ -405,6 +408,128 @@ void MouseMove(int x, int y)
     glutPostRedisplay();
 }
 
+std::string MonitoringUtf8(const std::wstring& value)
+{
+    if (value.empty())
+    {
+        return {};
+    }
+    int size = WideCharToMultiByte(
+        CP_UTF8, 0, value.data(), int(value.size()), nullptr, 0, nullptr, nullptr);
+    if (size <= 0)
+    {
+        return {};
+    }
+    std::string result(size, '\0');
+    WideCharToMultiByte(
+        CP_UTF8, 0, value.data(), int(value.size()), &result[0], size, nullptr, nullptr);
+    return result;
+}
+
+void PublishMonitoring()
+{
+    static auto next = std::chrono::steady_clock::time_point{};
+    static std::uint64_t sequence = 0;
+    auto now = std::chrono::steady_clock::now();
+    if (now < next)
+    {
+        return;
+    }
+    next = now + std::chrono::milliseconds(250);
+    const char* names[] = {"야생 지대",
+                           "모험의 시작",
+                           "왕",
+                           "허영심 많은 사람",
+                           "술꾼",
+                           "사업가",
+                           "가로등지기",
+                           "지리학자",
+                           "장미에게로"};
+    std::vector<MonitoringStage> stages(9);
+    for (int i = 0; i < 9; ++i)
+    {
+        stages[i].id = i;
+        stages[i].name = names[i];
+        stages[i].loaded = i >= 3 && Journey().Visited(i);
+    }
+    if (chapter1)
+    {
+        stages[1] = chapter1->Monitoring();
+    }
+    if (wilderness)
+    {
+        stages[0] = wilderness->MonitoringField();
+        stages[2] = wilderness->MonitoringVillage2();
+    }
+    for (int i = 0; i < 9; ++i)
+    {
+        // A discovered but unfinished village remains in progress, including while away.
+        stages[i].status = i == 0                   ? (wilderness ? "방문 중" : "미방문")
+                           : Journey().Completed(i) ? "방문 완료"
+                           : Journey().Visited(i)   ? "방문 중"
+                                                    : "미방문";
+    }
+    const char* state = screen == Screen::Playing  ? "게임"
+                        : screen == Screen::Main   ? "메인화면"
+                        : screen == Screen::Paused ? "일시정지"
+                                                   : "인벤토리";
+    int monitoringRegion = sessionStarted ? Journey().activeRegion : -1;
+    if (wilderness)
+    {
+        const auto villages = wilderness->MonitoringVillages();
+        stages.insert(stages.end(), villages.begin(), villages.end());
+        if (sessionStarted && Journey().activeRegion == 0 && wilderness->CurrentVillage() >= 0)
+        {
+            monitoringRegion = 9 + wilderness->CurrentVillage();
+        }
+    }
+    bool running =
+        screen == Screen::Playing && (!gameWindow || GetForegroundWindow() == gameWindow);
+    auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+                         std::chrono::system_clock::now().time_since_epoch())
+                         .count();
+    MonitoringPlayer player;
+    MonitoringProgress progress;
+    progress.started = sessionStarted;
+    progress.objective = !sessionStarted               ? "게임 시작 전"
+                         : chapter1                    ? chapter1->MonitoringQuest()
+                         : Journey().activeRegion == 0 ? "야생 지대 탐험"
+                                                       : "지역 스토리 미구현";
+    progress.visited = Journey().visited;
+    progress.completed = Journey().completed;
+    progress.mapPieces = Journey().mapPieces;
+    progress.ending = Journey().ending == JourneyEnding::Happy ? "해피엔딩"
+                      : Journey().ending == JourneyEnding::Bad ? "배드엔딩"
+                                                               : "미정";
+    if (sessionStarted && (chapter1 || chapter2 || wilderness))
+    {
+        const auto status = CurrentStatus();
+        player.available = true;
+        player.level = status.level;
+        player.experience = status.experience;
+        player.nextLevelExperience = status.level < RpgProgression::MaxLevel
+                                         ? RpgProgression::Threshold(status.level + 1)
+                                         : 0;
+        player.hp = status.hp;
+        player.maxHp = status.maxHp;
+        player.attack = status.attack;
+        player.defense = status.defense;
+        player.skills = status.skillsUnlocked;
+        player.items = status.items;
+        player.effects = MonitoringUtf8(status.effects);
+        player.sampleEffect = status.showSampleEffect;
+        progress.mapPieces |= status.mapPieces;
+    }
+    monitoringServer.Publish(MonitoringJson(stages,
+                                            ++sequence,
+                                            timestamp,
+                                            state,
+                                            monitoringRegion,
+                                            running,
+                                            player,
+                                            progress));
+}
+
 void Tick(int)
 {
     if (!renderer)
@@ -450,6 +575,7 @@ void Tick(int)
             chapter1->StopSound();
         }
     }
+    PublishMonitoring();
     glutPostRedisplay();
     glutTimerFunc(16, Tick, 0);
 }
@@ -498,6 +624,8 @@ int main(int argc, char** argv)
         return 1;
     }
     screen = Screen::Main;
+    PublishMonitoring();
+    monitoringServer.Start();
     glutDisplayFunc(Display);
     glutReshapeFunc(Resize);
     glutKeyboardFunc(KeyDown);
@@ -510,5 +638,6 @@ int main(int argc, char** argv)
     previous = std::chrono::steady_clock::now();
     glutTimerFunc(16, Tick, 0);
     glutMainLoop();
+    monitoringServer.Stop();
     return 0;
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "Renderer.h"
+#include "MonitoringState.h"
 #include "InventoryPanel.h"
 #include <vector>
 #include <string>
@@ -40,6 +41,42 @@ public:
     bool DialogueActive() const
     {
         return m_Dialogue != Dialogue::None;
+    }
+
+    std::string MonitoringQuest() const
+    {
+        switch (m_Quest)
+        {
+        case Quest::NotAccepted:
+            return "장미와 대화하기";
+        case Quest::Collecting:
+            return "식료품과 생필품 수집하기";
+        case Quest::Returning:
+            return "물자 보관하러 돌아가기";
+        case Quest::FollowingSound:
+            return "이상한 소리 따라가기";
+        case Quest::InspectingMap:
+            return "크리처와 지도 조사하기";
+        case Quest::ReturningHome:
+            return m_Deposited ? "장미에게 말 걸기" : "거점에 물자 보관하기";
+        case Quest::Leaving:
+            return "모험 떠나기";
+        case Quest::Complete:
+            return "챕터 1 완료";
+        }
+        return "";
+    }
+
+    MonitoringStage Monitoring() const
+    {
+        MonitoringStage stage;
+        stage.id = 1;
+        stage.name = "모험의 시작";
+        stage.loaded = true;
+        bool talking = m_Dialogue == Dialogue::Intro || m_Dialogue == Dialogue::Argument;
+        stage.npcs.push_back({"rose", "장미", talking ? "대화 중" : "대기"});
+        stage.monsters = int(m_Creatures.size()) + (m_SpeakerSpawned && !m_CreatureDead ? 1 : 0);
+        return stage;
     }
 
     void Draw(Renderer& renderer, int width, int height);

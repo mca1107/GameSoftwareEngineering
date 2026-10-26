@@ -166,6 +166,8 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="MonitoringServer.h" />
+    <ClInclude Include="MonitoringState.h" />
     <ClInclude Include="WorldMap.h" />
     <ClInclude Include="FieldCombat.h" />
     <ClInclude Include="Wilderness.h" />
@@ -182,6 +184,7 @@
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="MonitoringServer.cpp" />
     <ClCompile Include="RendererResources.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="BookMenu.cpp" />
@@ -203,6 +206,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="Monitoring\index.html" />
     <None Include="Shaders\SolidRect.fs" />
     <None Include="Shaders\SolidRect.vs" />
     <None Include="Shaders\PostProcess.vs" />
@@ -212,12 +216,14 @@
   <Target Name="CopyGameAssets" AfterTargets="Build">
     <ItemGroup>
       <ResourceMeshes Include="$(ProjectDir)Resources\FAR_LowPoly_Kit\meshes.far" />
+      <MonitoringPage Include="$(ProjectDir)Monitoring\index.html" />
       <GameShaders Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
       <GameRuntime Include="$(ProjectDir)..\x64\Debug\freeglut.dll;$(ProjectDir)..\x64\Debug\glew32.dll" Condition="'$(Platform)'=='x64'" />
       <GameRuntime Include="$(ProjectDir)..\Debug\freeglut.dll;$(ProjectDir)..\Debug\glew32.dll" Condition="'$(Platform)'=='Win32'" />
     </ItemGroup>
-    <MakeDir Directories="$(OutDir)Shaders;$(OutDir)Resources\FAR_LowPoly_Kit" />
+    <MakeDir Directories="$(OutDir)Shaders;$(OutDir)Monitoring;$(OutDir)Resources\FAR_LowPoly_Kit" />
     <Copy SourceFiles="@(ResourceMeshes)" DestinationFolder="$(OutDir)Resources\FAR_LowPoly_Kit" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(MonitoringPage)" DestinationFolder="$(OutDir)Monitoring" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(GameShaders)" DestinationFolder="$(OutDir)Shaders" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(GameRuntime)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>

@@ -1,5 +1,6 @@
 #pragma once
 #include "WorldMap.h"
+#include "MonitoringState.h"
 #include "FieldCombat.h"
 #include "InventoryPanel.h"
 #ifdef FAR_ACTOR_SCENE
@@ -73,6 +74,16 @@ public:
                      {
                          DrawRegionTerrain(r);
                      });
+        for (int i = 0; i < 2; ++i)
+        {
+            auto& npc = m_RegionScene.Root().CreateChild<Actor>("TestNpc");
+            npc.SetDraw(ActorLayer::World,
+                        [this, i](const Actor&, Renderer& r)
+                        {
+                            DrawTestNpc(r, i);
+                        });
+            m_TestNpcActors[i] = &npc;
+        }
         m_RegionFox = &m_RegionScene.Root().CreateChild<Actor>("RegionFox", m_RegionPosition);
         m_RegionFox->SetDraw(ActorLayer::World,
                              [this](const Actor&, Renderer& r)
@@ -92,9 +103,100 @@ public:
         Reveal();
     }
 
+    MonitoringStage MonitoringField() const
+    {
+        MonitoringStage stage;
+        stage.id = 0;
+        stage.name = "야생 지대";
+        stage.loaded = true;
+        for (const auto* unit : m_Combat.units)
+        {
+            if (unit->kind == FieldCombat::Kind::Merchant && unit->active && unit->village < 0)
+            {
+                stage.npcs.push_back({"merchant-" + std::to_string(stage.npcs.size() + 1),
+                                      "떠돌이 상인 " + std::to_string(stage.npcs.size() + 1),
+                                      unit == m_TalkingMerchant ? "대화 중"
+                                      : region == 0             ? "교환 대기"
+                                                                : "교환 대기 (지역 비활성)"});
+            }
+            if (unit->kind == FieldCombat::Kind::Enemy && unit->active && unit->hp > 0 &&
+                SharedWorldMap().VillageAt(unit->LocalPosition()) < 0)
+            {
+                ++stage.monsters;
+            }
+        }
+        return stage;
+    }
+
+    MonitoringStage MonitoringVillage2() const
+    {
+        MonitoringStage stage;
+        stage.id = 2;
+        stage.name = "왕";
+        stage.loaded = m_TestNpcsCreated;
+        if (m_TestNpcsCreated)
+        {
+            for (int i = 0; i < 2; ++i)
+            {
+                std::string state = TestNpcState(i);
+                if (region != 2)
+                {
+                    state += " (지역 비활성)";
+                }
+                stage.npcs.push_back({"test-npc-" + std::to_string(i + 1),
+                                      "테스트 NPC " + std::to_string(i + 1),
+                                      state});
+            }
+        }
+        return stage;
+    }
+
     int CurrentVillage() const
     {
         return region == 0 ? SharedWorldMap().VillageAt(position) : -1;
+    }
+
+    std::vector<MonitoringStage> MonitoringVillages() const
+    {
+        std::vector<MonitoringStage> stages;
+        const auto& map = SharedWorldMap();
+        for (int i = 0; i < int(map.villages.size()); ++i)
+        {
+            MonitoringStage stage;
+            stage.id = 9 + i;
+            stage.name = map.villages[i].name;
+            stage.atmosphere = map.villages[i].atmosphere;
+            stage.buildings = map.villages[i].buildings;
+            stage.loaded = true;
+            stage.status = CurrentVillage() == i ? "방문 중"
+                           : m_VillageVisited[i] ? "방문 완료"
+                                                 : "미방문";
+            for (const auto* unit : m_Combat.units)
+            {
+                if (!unit->active)
+                {
+                    continue;
+                }
+                if (unit->village == i)
+                {
+                    bool merchant = unit->kind == FieldCombat::Kind::Merchant;
+                    stage.npcs.push_back(
+                        {"village-" + std::to_string(i) + "-npc-" +
+                             std::to_string(stage.npcs.size()),
+                         merchant ? "마을 상인" : "주민 " + std::to_string(stage.npcs.size()),
+                         merchant ? (unit == m_TalkingMerchant ? "대화 중" : "교환 대기")
+                         : region == 0 && WorldMap::Distance(position, unit->home) < 45 ? "산책 중"
+                                                                                        : "대기"});
+                }
+                if (unit->kind == FieldCombat::Kind::Enemy && unit->hp > 0 &&
+                    map.VillageAt(unit->LocalPosition()) == i)
+                {
+                    ++stage.monsters;
+                }
+            }
+            stages.push_back(stage);
+        }
+        return stages;
     }
 
     InventoryStatus Status() const
@@ -206,6 +308,10 @@ public:
             return;
         dt = (std::max)(0.0f, (std::min)(dt, 0.05f));
         time += dt;
+        if (region == 2 && m_TestNpcsCreated)
+        {
+            m_TestNpcTime += dt;
+        }
         float x = (keys['d'] ? 1.0f : 0) - (keys['a'] ? 1.0f : 0);
         float y = (keys['s'] ? 1.0f : 0) - (keys['w'] ? 1.0f : 0);
         moving = x != 0 || y != 0;
@@ -256,6 +362,10 @@ public:
     void EnterRegion(int chapter)
     {
         region = chapter;
+        if (chapter == 2)
+        {
+            m_TestNpcsCreated = true;
+        }
         m_RegionPosition = {8, 12};
     }
 
@@ -282,6 +392,11 @@ public:
         {
 #ifdef FAR_ACTOR_SCENE
             m_RegionFox->SetWorldPosition(m_RegionPosition);
+            for (int i = 0; i < 2; ++i)
+            {
+                m_TestNpcActors[i]->SetWorldPosition(TestNpcPosition(i));
+                m_TestNpcActors[i]->SetVisible(region == 2 && m_TestNpcsCreated);
+            }
             r.DrawScene(m_RegionScene,
                         {m_RegionPosition, width, height, m_Scale},
                         time,
@@ -476,7 +591,9 @@ private:
     int m_Width = 1280, m_Height = 800;
     float m_Scale = 28;
     Vec2 m_RegionPosition{8, 12};
+    bool m_TestNpcsCreated = false;
     std::array<bool, 5> m_VillageVisited{};
+    float m_TestNpcTime = 0;
     FieldCombat m_Combat;
     std::array<bool, WorldMap::Width * WorldMap::Height> m_Explored{};
     bool m_IntroShown = false;
@@ -500,6 +617,7 @@ private:
     std::vector<SceneryActor*> m_Scenery;
     Actor* m_Fox = nullptr;
     Actor* m_RegionFox = nullptr;
+    Actor* m_TestNpcActors[2] = {};
 #endif
 
     void Reveal()
@@ -1032,6 +1150,74 @@ private:
         }
     }
 
+    float TestNpcPhase(int index) const
+    {
+        return std::fmod(m_TestNpcTime + index * 4.0f, 16.0f);
+    }
+
+    const char* TestNpcState(int index) const
+    {
+        float phase = TestNpcPhase(index);
+        return phase < 4 ? "대기" : phase < 8 ? "이동 중" : phase < 12 ? "휴식" : "이동 중";
+    }
+
+    Vec2 TestNpcPosition(int index) const
+    {
+        float phase = TestNpcPhase(index);
+        float offset = phase < 4    ? 0
+                       : phase < 8  ? (phase - 4) * 0.5f
+                       : phase < 12 ? 2
+                                    : (16 - phase) * 0.5f;
+        return {5.0f + index * 5 + offset, 7.0f + index * 2};
+    }
+
+    void DrawTestNpc(Renderer& r, int index)
+    {
+        if (region != 2 || !m_TestNpcsCreated)
+        {
+            return;
+        }
+        Vec2 p = Project(TestNpcPosition(index));
+        float scale = m_Scale / 28;
+        r.Ellipse(p, 10 * scale, 4 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
+        r.DrawModel(Renderer::Model::Rose, p, 0.76f * scale);
+        r.Text(p.x,
+               p.y - 78 * scale,
+               L"테스트 NPC " + std::to_wstring(index + 1),
+               {0.94f, 0.84f, 0.57f},
+               0.65f,
+               true);
+    }
+
+    void DrawRegionCharacters(Renderer& r)
+    {
+        std::vector<int> order{-1};
+        if (region == 2 && m_TestNpcsCreated)
+        {
+            order.push_back(0);
+            order.push_back(1);
+        }
+        std::stable_sort(order.begin(),
+                         order.end(),
+                         [&](int a, int b)
+                         {
+                             Vec2 pa = a < 0 ? m_RegionPosition : TestNpcPosition(a);
+                             Vec2 pb = b < 0 ? m_RegionPosition : TestNpcPosition(b);
+                             return pa.x + pa.y < pb.x + pb.y;
+                         });
+        for (int index : order)
+        {
+            if (index < 0)
+            {
+                DrawRegionFox(r);
+            }
+            else
+            {
+                DrawTestNpc(r, index);
+            }
+        }
+    }
+
     void DrawRegionTerrain(Renderer& r)
     {
         for (int y = 0; y < 17; ++y)
@@ -1088,7 +1274,7 @@ private:
     {
         r.Begin(time);
         DrawRegionTerrain(r);
-        DrawRegionFox(r);
+        DrawRegionCharacters(r);
         r.FinishWorld(time);
         DrawRegionHud(r);
         r.Flush();

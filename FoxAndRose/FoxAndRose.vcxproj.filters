@@ -31,6 +31,8 @@
     <ClInclude Include="StoryMapPanel.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="InventoryPanel.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="BookMenu.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="MonitoringServer.h" />
+    <ClInclude Include="MonitoringState.h" />
     <ClInclude Include="WorldMap.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="FieldCombat.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Wilderness.h"><Filter>헤더 파일</Filter></ClInclude>
@@ -52,6 +54,7 @@
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="BookMenu.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="MonitoringServer.cpp" />
     <ClCompile Include="RendererResources.cpp" />
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>
@@ -73,6 +76,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="Monitoring\index.html" />
     <None Include="Shaders\SolidRect.fs">
       <Filter>소스 파일\Shaders</Filter>
     </None>
