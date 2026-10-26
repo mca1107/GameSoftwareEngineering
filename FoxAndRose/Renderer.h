@@ -57,6 +57,7 @@ public:
         CreatureStride,
         CreatureUpright,
         CreatureUprightStride,
+        Merchant,
         Count
     };
     void DrawModel(Model model, Vec2 origin, float scale = 1, float angle = 0, float opacity = 1);
@@ -68,6 +69,8 @@ public:
     void Surface(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color, int material, float u, float v);
     void Character(
         Vec2 feet, float scale, int direction, int frame, bool caretaker, Color tint = Color());
+    bool ResourceMesh(const std::string& name, Vec2 origin, float width, float depth, float height,
+                      int direction = -1, float angle = 0, Color tint = Color());
     void Flush();
     void Triangle(Vec2 a, Vec2 b, Vec2 c, Color color);
     void Quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);
@@ -109,6 +112,13 @@ private:
         GLuint target, GLuint source, int mode, float dx = 0, float dy = 0, float time = 0);
     void CreateCharacterAtlas();
     void CreateModels();
+    void LoadResourceMeshes();
+    struct ResourceVertex
+    {
+        float x, y, z, r, g, b, a;
+    };
+    std::map<std::string, std::vector<ResourceVertex>> m_ResourceMeshes;
+    std::map<std::string, std::vector<Vertex>> m_ResourceProjections;
     std::vector<Vertex> m_Models[static_cast<int>(Model::Count)];
     float m_Time = 0;
     Vec2 m_UiOrigin;

@@ -30,6 +30,7 @@ public:
         result.experience = m_Stats.experience;
         result.attack = m_Stats.attack;
         result.maxHp = m_Stats.maxHp;
+        result.hp = m_Stats.hp;
         result.defense = m_Stats.defense;
         result.effects = m_Stats.hp <= 0      ? L"행동 불가"
                          : m_Invulnerable > 0 ? L"일시 피해 보호"

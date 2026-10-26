@@ -17,6 +17,8 @@ public:
     enum class Kind
     {
         Enemy,
+        Merchant,
+        Resident,
         Loot,
         Stone,
         Impact
@@ -44,10 +46,13 @@ public:
         int hp = 45, damage = 0;
         float cooldown = 0, flash = 0, stagger = 0, phase = 0, upright = 1, life = 0;
         bool active = true, medicine = false;
+        bool huntingLoot = false;
+        int village = -1;
     };
     std::vector<Unit*> units;
     RpgProgression stats;
     int ammo = 12, medicine = 2, scrap = 0;
+    int creatureHide = 0;
     Vec2 aim{1, 0};
     float swing = 0, invulnerable = 0;
     std::wstring notice;
@@ -73,9 +78,13 @@ public:
         result.level = stats.level;
         result.experience = stats.experience;
         result.maxHp = stats.maxHp;
+        result.hp = stats.hp;
+        result.effects = stats.hp <= 0      ? L"행동 불가"
+                         : invulnerable > 0 ? L"일시 피해 보호"
+                                            : L"없음";
         result.attack = stats.attack;
         result.defense = stats.defense;
-        result.items = {{ammo, medicine, scrap, 0, 0}};
+        result.items = {{ammo, medicine, scrap, 0, 0, creatureHide}};
         result.mapPieces = Journey().mapPieces;
         result.showSampleEffect = false;
         return result;
@@ -120,6 +129,27 @@ public:
         }
     }
 
+    Unit* NearbyMerchant(Vec2 player)
+    {
+        if (stats.hp <= 0)
+        {
+            return nullptr;
+        }
+        Unit* nearest = nullptr;
+        float distance = 1.8f;
+        for (Unit* npc : units)
+        {
+            float candidate = WorldMap::Distance(player, npc->LocalPosition());
+            if (npc->kind == Kind::Merchant && npc->active && candidate < distance &&
+                SharedWorldMap().ClearLine(player, npc->LocalPosition()))
+            {
+                nearest = npc;
+                distance = candidate;
+            }
+        }
+        return nearest;
+    }
+
     bool Interact(Vec2 player)
     {
         if (stats.hp <= 0)
@@ -133,6 +163,13 @@ public:
                 SharedWorldMap().ClearLine(player, loot->LocalPosition()))
             {
                 loot->active = false;
+                if (loot->huntingLoot)
+                {
+                    ++creatureHide;
+                    ++scrap;
+                    found = true;
+                    continue;
+                }
                 ammo += 4;
                 medicine += loot->medicine ? 1 : 0;
                 ++scrap;
@@ -141,7 +178,7 @@ public:
             }
         }
         if (found)
-            Notify(L"물자 획득 · 돌 / 고철 / 회복약");
+            Notify(L"물자를 회수했습니다. 인벤토리에서 확인하세요.");
         return found;
     }
 
@@ -192,7 +229,16 @@ public:
         {
             if (!u->active)
                 continue;
-            if (u->kind == Kind::Enemy)
+            if (u->kind == Kind::Resident)
+            {
+                if (WorldMap::Distance(player, u->home) < 45)
+                {
+                    Vec2 target{u->home.x + std::sin(time * 0.3f + u->home.x) * 1.0f, u->home.y};
+                    Vec2 d = Direction(u->LocalPosition(), target);
+                    map.Move(u->LocalPosition(), {d.x * dt * 0.35f, d.y * dt * 0.35f});
+                }
+            }
+            else if (u->kind == Kind::Enemy)
             {
                 float distance = WorldMap::Distance(player, u->LocalPosition());
                 if (distance > 24)
@@ -298,9 +344,43 @@ public:
                        {0.8f, 0.2f, 0.1f});
             }
         }
+        else if (u.kind == Kind::Resident)
+        {
+            r.DrawModel(Renderer::Model::Rose, screen, scale * 0.76f);
+            r.Text(screen.x, screen.y - 78 * scale, L"주민", {0.8f, 0.87f, 0.77f}, 0.55f, true);
+        }
+        else if (u.kind == Kind::Merchant)
+        {
+            r.DrawModel(Renderer::Model::Merchant, screen, scale * 0.76f);
+            r.DrawModel(Renderer::Model::Crate, {screen.x + 20 * scale, screen.y}, scale * 0.5f);
+            r.Text(
+                screen.x, screen.y - 82 * scale, L"떠돌이 상인", {0.95f, 0.83f, 0.5f}, 0.65f, true);
+            if (WorldMap::Distance(player, u.LocalPosition()) < 1.8f &&
+                SharedWorldMap().ClearLine(player, u.LocalPosition()))
+            {
+                DrawKeyIcon(r, {screen.x, screen.y - 110 * scale}, L"F");
+                r.Text(screen.x,
+                       screen.y + 20 * scale,
+                       L"가죽 2개 → 회복약 1개",
+                       {0.95f, 0.83f, 0.5f},
+                       0.6f,
+                       true);
+            }
+        }
         else if (u.kind == Kind::Loot)
         {
-            r.DrawModel(Renderer::Model::Crate, screen, scale * 0.65f);
+            if (u.huntingLoot)
+            {
+                r.Ellipse(screen, 12 * scale, 7 * scale, {0.43f, 0.30f, 0.19f});
+                r.Ellipse({screen.x + 4 * scale, screen.y - 3 * scale},
+                          5 * scale,
+                          3 * scale,
+                          {0.57f, 0.59f, 0.54f});
+            }
+            else
+            {
+                r.DrawModel(Renderer::Model::Crate, screen, scale * 0.65f);
+            }
             if (WorldMap::Distance(player, u.LocalPosition()) < 1.4f &&
                 SharedWorldMap().ClearLine(player, u.LocalPosition()))
             {
@@ -387,6 +467,26 @@ private:
     {
         const auto& map = SharedWorldMap();
         std::mt19937 random(map.seed ^ 0x71ab);
+        for (int i = 0; i < int(map.villages.size()); ++i)
+        {
+            const auto& village = map.villages[i];
+            for (int n = 0; n < village.residents; ++n)
+            {
+                Vec2 p{village.center.x - 21 + (n % 10) * 4.5f,
+                       village.center.y + (n < 10 ? -1.0f : 3.5f)};
+                Unit& npc = Add(n == 0 ? Kind::Merchant : Kind::Resident, p);
+                npc.village = i;
+            }
+        }
+        for (int region : {0, 2, 5})
+        {
+            Vec2 p = map.regions[region];
+            p.y += 7;
+            if (map.Walkable(p, 0.4f))
+            {
+                Add(Kind::Merchant, p);
+            }
+        }
         for (Vec2 p : map.lootSites)
             if (map.Walkable(p, 0.28f))
                 Add(Kind::Loot, p).medicine = random() % 3 == 0;
@@ -394,7 +494,7 @@ private:
             for (int x = 10; x < WorldMap::Width - 10; x += 15)
             {
                 Vec2 p{x + 0.5f + random() % 6, y + 0.5f + random() % 6};
-                bool near = false;
+                bool near = map.VillageAt(p) >= 0;
                 for (Vec2 entrance : map.regions)
                     if (WorldMap::Distance(p, entrance) < 14)
                         near = true;
@@ -441,13 +541,11 @@ private:
         }
         if (!u.hp)
         {
-            u.active = false;
             Gain(40);
-            if (Unit* loot = Reuse(Kind::Loot))
-            {
-                loot->LocalPosition() = u.LocalPosition();
-                loot->medicine = false;
-            }
+            // Reuse the defeated unit itself: no dropped loot is lost to a fixed pool limit.
+            u.kind = Kind::Loot;
+            u.huntingLoot = true;
+            u.medicine = false;
         }
     }
 

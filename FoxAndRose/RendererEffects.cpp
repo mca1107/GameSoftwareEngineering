@@ -587,6 +587,13 @@ void Renderer::CreateCharacterAtlas()
 void Renderer::Character(
     Vec2 feet, float scale, int direction, int frame, bool caretaker, Color tint)
 {
+    std::string resource = caretaker ? "Cat/" : "Fox/";
+    resource += frame ? "Walk/" : "Idle/";
+    resource += std::to_string(frame ? (frame - 1) % 8 : int(m_Time * 4) % 8);
+    if (ResourceMesh(resource, feet, 81 * scale, 81 * scale, 81 * scale, direction, 0, tint))
+    {
+        return;
+    }
     Flush();
     direction = (std::max)(0, (std::min)(3, direction));
     frame = (std::max)(0, (std::min)(7, frame));

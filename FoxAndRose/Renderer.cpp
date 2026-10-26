@@ -90,6 +90,7 @@ Renderer::Renderer(int width, int height)
     CreateTargets();
     CreateCharacterAtlas();
     CreateModels();
+    LoadResourceMeshes();
 }
 
 Renderer::~Renderer()

@@ -337,8 +337,11 @@ void Chapter1::DrawSpeaker(Renderer& r)
     float breath = m_CreatureDead ? 0 : std::sin(m_Time * 6) * 1.2f * s;
     r.Ellipse(p, 42 * s, 12 * s, {0.02f, 0.03f, 0.025f, 0.3f});
     // Reuse the evolved ape model in a collapsed side-lying pose.
-    r.DrawModel(
-        Renderer::Model::Creature, {p.x - 26 * s, p.y - 6 * s + breath}, s * 0.9f, 1.5707963f);
+    if (!r.ResourceMesh("Ape/Death/7", {p.x, p.y + breath}, 70 * s, 70 * s, 70 * s, 2))
+    {
+        r.DrawModel(
+            Renderer::Model::Creature, {p.x - 26 * s, p.y - 6 * s + breath}, s * 0.9f, 1.5707963f);
+    }
     if (m_CreatureDead && !m_HasMap)
     {
         r.Quad({p.x, p.y - 8 * s},

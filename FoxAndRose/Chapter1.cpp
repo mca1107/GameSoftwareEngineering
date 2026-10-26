@@ -423,6 +423,20 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     Vec2 center = projectBox(b.x + b.w * 0.5f, b.y + b.d * 0.5f);
     if (center.x < -600 || center.x > m_Width + 600 || center.y < -600 || center.y > m_Height + 600)
         return;
+    const char* resource = b.kind == 0 || b.kind == 8   ? "Wall"
+                           : b.kind == 1 || b.kind == 9 ? "Crate"
+                           : b.kind == 2                ? "Roof"
+                           : b.kind == 10               ? "Bed"
+                           : b.kind == 11 && b.w >= 1   ? "Table"
+                                                        : nullptr;
+    if (resource && r.ResourceMesh(resource,
+                                   Project(b.x, b.y, z),
+                                   b.w * GroundScale * m_Scale,
+                                   b.d * GroundScale * m_Scale,
+                                   b.h * m_Scale))
+    {
+        return;
+    }
     if (b.kind == 7)
     {
         // See-through welded mesh, with continuous collision along all four sides.
@@ -666,6 +680,10 @@ void Chapter1::DrawPlant(Renderer& r, const Plant& plant)
     Vec2 avatar = Project(m_Player.x, m_Player.y, 0.6f);
     float alpha =
         (p.y > avatar.y && std::abs(p.x - avatar.x) < 24 && p.y - avatar.y < 45) ? 0.25f : 1.0f;
+    if (r.ResourceMesh("Grass", {p.x, p.y - s * 0.5f}, s, s, s, -1, 0, {1, 1, 1, alpha}))
+    {
+        return;
+    }
     r.Ellipse(p, s * 0.7f, s * 0.22f, {0.04f, 0.1f, 0.06f, 0.18f});
     for (int i = 0; i < 5; ++i)
     {

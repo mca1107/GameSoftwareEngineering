@@ -92,6 +92,11 @@ public:
         Reveal();
     }
 
+    int CurrentVillage() const
+    {
+        return region == 0 ? SharedWorldMap().VillageAt(position) : -1;
+    }
+
     InventoryStatus Status() const
     {
         return m_Combat.Status();
@@ -99,12 +104,18 @@ public:
 
     bool DialogueActive() const
     {
-        return !region && m_IntroPage >= 0 && m_IntroPage < 3;
+        return !region && (m_MerchantDialogue != MerchantDialogue::None ||
+                           (m_IntroPage >= 0 && m_IntroPage < 3));
     }
 
     void AdvanceDialogue()
     {
-        if (DialogueActive())
+        if (m_MerchantDialogue == MerchantDialogue::Reply)
+        {
+            m_MerchantDialogue = MerchantDialogue::None;
+            m_TalkingMerchant = nullptr;
+        }
+        else if (m_MerchantDialogue == MerchantDialogue::None && DialogueActive())
             ++m_IntroPage;
     }
 
@@ -114,6 +125,22 @@ public:
             return;
         if (DialogueActive())
         {
+            if (m_MerchantDialogue == MerchantDialogue::Offer)
+            {
+                if (!ranged && x >= m_Width - 212 && x <= m_Width - 48)
+                {
+                    float top = m_Height - 230.0f;
+                    if (y >= top + 16 && y <= top + 54)
+                    {
+                        ChooseMerchant(true);
+                    }
+                    else if (y >= top + 64 && y <= top + 102)
+                    {
+                        ChooseMerchant(false);
+                    }
+                }
+                return;
+            }
             if (!ranged)
                 AdvanceDialogue();
             return;
@@ -146,7 +173,17 @@ public:
 
     bool Interact()
     {
-        return !region && !DialogueActive() && m_Combat.Interact(position);
+        if (region || !CanAct())
+        {
+            return false;
+        }
+        m_TalkingMerchant = m_Combat.NearbyMerchant(position);
+        if (m_TalkingMerchant)
+        {
+            m_MerchantDialogue = MerchantDialogue::Offer;
+            return true;
+        }
+        return m_Combat.Interact(position);
     }
 
     void Heal()
@@ -195,7 +232,14 @@ public:
             }
         }
         if (!region)
+        {
+            int village = CurrentVillage();
+            if (village >= 0)
+            {
+                m_VillageVisited[village] = true;
+            }
             m_Combat.Update(dt, position, time);
+        }
     }
 
     int NearbyRegion() const
@@ -395,9 +439,44 @@ public:
     }
 
 private:
+    enum class MerchantDialogue
+    {
+        None,
+        Offer,
+        Reply
+    };
+    MerchantDialogue m_MerchantDialogue = MerchantDialogue::None;
+    FieldCombat::Unit* m_TalkingMerchant = nullptr;
+    std::wstring m_MerchantReply;
+
+    void ChooseMerchant(bool trade)
+    {
+        if (m_MerchantDialogue != MerchantDialogue::Offer)
+        {
+            return;
+        }
+        bool hasItems = m_Combat.creatureHide >= 2;
+        if (trade && hasItems)
+        {
+            m_Combat.creatureHide -= 2;
+            ++m_Combat.medicine;
+            m_MerchantReply = L"좋은 선택이야, 친구.";
+        }
+        else if (trade)
+        {
+            m_MerchantReply = L"장난해? 물건을 가져와야지.";
+        }
+        else
+        {
+            m_MerchantReply = hasItems ? L"아쉽네, 다음에 또 봐." : L"물건 구해오면 다시 와.";
+        }
+        m_MerchantDialogue = MerchantDialogue::Reply;
+    }
+
     int m_Width = 1280, m_Height = 800;
     float m_Scale = 28;
     Vec2 m_RegionPosition{8, 12};
+    std::array<bool, 5> m_VillageVisited{};
     FieldCombat m_Combat;
     std::array<bool, WorldMap::Width * WorldMap::Height> m_Explored{};
     bool m_IntroShown = false;
@@ -528,6 +607,10 @@ private:
                bool ruined = false,
                unsigned v = 0)
     {
+        if (r.ResourceMesh("Wall", Project(p), w * m_Scale, d * m_Scale, h * m_Scale))
+        {
+            return;
+        }
         Vec2 a = Project(p, h), b = Project({p.x + w, p.y}, h), e = Project({p.x + w, p.y + d}, h),
              f = Project({p.x, p.y + d}, h);
         Vec2 bg = Project({p.x + w, p.y}), eg = Project({p.x + w, p.y + d}),
@@ -597,6 +680,28 @@ private:
 
     void DrawObject(Renderer& r, const FieldObject& o)
     {
+        const char* resource = o.shape == FieldShape::Pine        ? "Pine"
+                               : o.shape == FieldShape::RoundTree ? "RoundTree"
+                               : o.shape == FieldShape::Boulder || o.shape == FieldShape::Rubble
+                                   ? "Rock"
+                               : o.shape == FieldShape::Grass  ? "Grass"
+                               : o.shape == FieldShape::Crates ? "Crate"
+                               : o.shape == FieldShape::Floor  ? "Floor"
+                                                               : nullptr;
+        if (resource)
+        {
+            bool tree = o.shape == FieldShape::Pine || o.shape == FieldShape::RoundTree;
+            float w = tree ? 1.6f : o.w, d = tree ? 1.6f : o.d;
+            Vec2 anchor = tree ? Vec2{o.p.x - (w - o.w) * 0.5f, o.p.y - (d - o.d) * 0.5f} : o.p;
+            if (r.ResourceMesh(resource,
+                               Project(anchor),
+                               w * m_Scale,
+                               d * m_Scale,
+                               (std::max)(0.03f, o.h) * m_Scale))
+            {
+                return;
+            }
+        }
         Vec2 s = Project(o.p);
         float scale = m_Scale / 28;
         unsigned v = o.variation;
@@ -659,35 +764,52 @@ private:
                 Vec2 d = Project({o.p.x + 0.8f, o.p.y + o.d - 0.9f}, 0.58f);
                 r.Quad(a, b, c, d, {0.11f, 0.16f, 0.14f});
                 r.Line(a, c, 3 * scale, {0.34f, 0.28f, 0.21f});
+                // Sort the shell as a whole; drawing four sides per panel lets later
+                // rear panels incorrectly paint over already drawn front panels.
+                std::vector<FieldObject> walls;
                 for (int panel = 0; panel < 3; ++panel)
                 {
                     float w = o.w / 3, d = (o.d - 0.5f) / 3;
                     float h = o.h * (0.48f + ((v + panel * 3) % 5) * 0.13f);
-                    Block(r, {o.p.x + panel * w, o.p.y}, w, 0.25f, h, shade, true, v + panel);
-                    Block(r,
-                          {o.p.x, o.p.y + 0.25f + panel * d},
-                          0.25f,
-                          d,
-                          h * 0.82f,
-                          shade,
-                          true,
-                          v + panel);
-                    Block(r,
-                          {o.p.x + panel * w, o.p.y + o.d - 0.25f},
-                          w,
-                          0.25f,
-                          h * 0.68f,
-                          shade,
-                          true,
-                          v + panel);
-                    Block(r,
-                          {o.p.x + o.w - 0.25f, o.p.y + 0.25f + panel * d},
-                          0.25f,
-                          d,
-                          h * 0.72f,
-                          shade,
-                          true,
-                          v + panel);
+                    walls.push_back({{o.p.x + panel * w, o.p.y},
+                                     FieldShape::Wall,
+                                     w,
+                                     0.25f,
+                                     h,
+                                     v + panel,
+                                     true});
+                    walls.push_back({{o.p.x, o.p.y + 0.25f + panel * d},
+                                     FieldShape::Wall,
+                                     0.25f,
+                                     d,
+                                     h * 0.82f,
+                                     v + panel,
+                                     true});
+                    walls.push_back({{o.p.x + panel * w, o.p.y + o.d - 0.25f},
+                                     FieldShape::Wall,
+                                     w,
+                                     0.25f,
+                                     h * 0.68f,
+                                     v + panel,
+                                     true});
+                    walls.push_back({{o.p.x + o.w - 0.25f, o.p.y + 0.25f + panel * d},
+                                     FieldShape::Wall,
+                                     0.25f,
+                                     d,
+                                     h * 0.72f,
+                                     v + panel,
+                                     true});
+                }
+                std::stable_sort(walls.begin(),
+                                 walls.end(),
+                                 [](const FieldObject& a, const FieldObject& b)
+                                 {
+                                     return a.p.x + a.p.y + (a.w + a.d) * 0.5f <
+                                            b.p.x + b.p.y + (b.w + b.d) * 0.5f;
+                                 });
+                for (const auto& wall : walls)
+                {
+                    Block(r, wall.p, wall.w, wall.d, wall.h, shade, true, wall.variation);
                 }
             }
         }
@@ -797,6 +919,34 @@ private:
             if (m_Explored[int(map.regions[i].y) * WorldMap::Width + int(map.regions[i].x)])
                 r.Ellipse(mini(map.regions[i]), 3, 2, {0.97f, 0.76f, 0.31f});
         r.Ellipse(mini(position), 3, 3, {1, 1, 1});
+        for (int i = 0; i < int(map.villages.size()); ++i)
+        {
+            Vec2 c = map.villages[i].center;
+            if (m_Explored[int(c.y) * WorldMap::Width + int(c.x)])
+            {
+                Vec2 marker = mini(c);
+                r.Rect(marker.x - 3, marker.y - 3, 6, 6, {0.45f, 0.85f, 0.8f});
+            }
+            if (Visible(c))
+            {
+                Vec2 label = Project(c);
+                r.Text(label.x,
+                       label.y - 40,
+                       WorldMap::VillageTitle(i),
+                       {0.82f, 0.94f, 0.8f},
+                       0.85f,
+                       true);
+            }
+        }
+        if (CurrentVillage() >= 0)
+        {
+            r.Text(m_Width * 0.5f,
+                   24,
+                   WorldMap::VillageTitle(CurrentVillage()),
+                   {0.94f, 0.85f, 0.6f},
+                   0.9f,
+                   true);
+        }
         r.Rect(m_Width - 250.0f, 14, 236, 52, {0.06f, 0.10f, 0.09f, 0.92f});
         r.Text(m_Width - 132.0f,
                30,
@@ -819,7 +969,42 @@ private:
                0.65f);
         if (m_Combat.noticeTime > 0)
             r.Text(m_Width * 0.5f, m_Height - 68, m_Combat.notice, {0.95f, 0.8f, 0.5f}, 0.8f, true);
-        if (DialogueActive())
+        if (m_MerchantDialogue != MerchantDialogue::None)
+        {
+            float top = m_Height - 230.0f;
+            r.Rect(24, top, m_Width - 48.0f, 210, {0.025f, 0.05f, 0.04f, 0.97f});
+            r.Text(48, top + 20, L"떠돌이 상인", {0.94f, 0.79f, 0.45f}, 1.1f);
+            bool offer = m_MerchantDialogue == MerchantDialogue::Offer;
+            std::wstring message = offer ? L"이봐, 회복약 필요해? 물건 몇 개만 구해다 주면 바꿔줄 "
+                                           L"수 있어. 회복약 하나에 크리처 가죽 두 개야."
+                                         : m_MerchantReply;
+            auto rows =
+                r.WrapText(L"\"" + message + L"\"", m_Width - (offer ? 300.0f : 136.0f), 0.95f);
+            for (size_t i = 0; i < rows.size(); ++i)
+            {
+                r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
+            }
+            if (offer)
+            {
+                for (int i = 0; i < 2; ++i)
+                {
+                    float y = top + 16 + i * 48;
+                    r.Rect(m_Width - 212.0f, y, 164, 38, {0.28f, 0.34f, 0.25f});
+                    r.Text(m_Width - 130.0f,
+                           y + 19,
+                           i == 0 ? L"거래한다" : L"거래하지 않는다",
+                           {0.96f, 0.88f, 0.68f},
+                           0.8f,
+                           true,
+                           true);
+                }
+            }
+            else
+            {
+                DrawMouseGuide(r, {m_Width - 66.0f, m_Height - 61.0f});
+            }
+        }
+        else if (DialogueActive())
         {
             static const wchar_t* lines[] = {L"'이렇게까지 멀리는 처음 나와보는데...'",
                                              L"'바깥은 정말 넓네. 어디로 가야 할지 모르겠어...'",
