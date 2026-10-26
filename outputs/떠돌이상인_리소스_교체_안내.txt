@@ -1,0 +1,13 @@
+떠돌이 상인 리소스 교체
+
+Merchant.glb의 캥거루 수인 메시/스킨/재질을 기존 게임용 리소스 변환에 추가했다.
+기존 도형 Merchant 모델 대신 Merchant/Idle를 사용하며 약 2초 주기로 호흡한다.
+이전 상인의 크기 및 발 위치 기준을 유지한다. 거래 기능/대사/아이템 수치는 변경하지 않았다.
+Idle/Walk/Run/Death/Talk/Trade를 변환 라이브러리에 포함했다.
+현재 게임에는 Idle만 연결하며 Talk/Trade 전환은 별도 후속 작업이다.
+리소스가 없으면 기존 도형 모델로 대체한다. 원본 GLB/BLEND/PNG는 수정하지 않았다.
+
+tools/import_resources.py 실행으로 meshes.far를 다시 생성했다.
+사용자가 Visual Studio에서 빌드하면 실행 폴더에 새 변환 파일이 자동 복사된다.
+공통 외형이므로 main, iss01_actor_scene_render, iss02_monitoring_system에 동일 반영한다.
+검증: 리소스 변환 및 C++ 문법 검사. 게임 빌드/실행은 수행하지 않았다.

@@ -1,0 +1,64 @@
+{
+  "asset": "Merchant",
+  "version": "1.0",
+  "species": "kangaroo",
+  "fps": 30,
+  "forward_blender": "-Y",
+  "units": "meters",
+  "rig_standard": "FAR_Merchant_Kangaroo_v1",
+  "clips": [
+    {
+      "name": "Idle",
+      "frame_intervals": 60,
+      "loop": true
+    },
+    {
+      "name": "Walk",
+      "frame_intervals": 32,
+      "loop": true
+    },
+    {
+      "name": "Run",
+      "frame_intervals": 20,
+      "loop": true
+    },
+    {
+      "name": "Turn_Left",
+      "frame_intervals": 24,
+      "loop": false
+    },
+    {
+      "name": "Turn_Right",
+      "frame_intervals": 24,
+      "loop": false
+    },
+    {
+      "name": "Talk",
+      "frame_intervals": 60,
+      "loop": true
+    },
+    {
+      "name": "Trade",
+      "frame_intervals": 48,
+      "loop": false
+    },
+    {
+      "name": "Attack",
+      "frame_intervals": 30,
+      "loop": false
+    },
+    {
+      "name": "Hit",
+      "frame_intervals": 18,
+      "loop": false
+    },
+    {
+      "name": "Death",
+      "frame_intervals": 42,
+      "loop": false
+    }
+  ],
+  "triangles": 1858,
+  "meshes": 19,
+  "integration": "Standalone GLB; meshes.far unchanged"
+}
