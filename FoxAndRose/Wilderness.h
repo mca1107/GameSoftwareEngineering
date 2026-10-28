@@ -162,7 +162,9 @@ public:
             if (!u->active || u->kind != FieldCombat::Kind::Enemy)
                 continue;
             Vec2 s = Project(u->LocalPosition());
-            if (std::abs(x - s.x) < 22 * m_Scale / 28 && y > s.y - 50 * m_Scale / 28 && y < s.y + 5)
+            float modelScale = (u->bear ? 0.5f : 1.0f) * m_Scale / 28;
+            if (std::abs(x - s.x) < 35 * modelScale && y > s.y - 75 * modelScale &&
+                y < s.y + 5 * modelScale)
             {
                 target = u->LocalPosition();
                 break;

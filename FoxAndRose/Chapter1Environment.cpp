@@ -122,7 +122,7 @@ void Chapter1::DrawCreature(Renderer& r, const Creature& creature)
         creature.phase,
         faceLeft,
         creature.alert,
-        FacingFromMovement({std::cos(creature.heading), std::sin(creature.heading)}));
+        CreatureFacingFromMovement({std::cos(creature.heading), std::sin(creature.heading)}));
 }
 
 void Chapter1::DrawShadows(Renderer& r)

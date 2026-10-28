@@ -75,6 +75,27 @@ inline int FacingFromMovement(Vec2 delta, int previous = 0)
                                                      : (vertical < 0 ? 3 : 0);
 }
 
+// Mesh forward is +Y; encode sixteen world-space headings after the four legacy views.
+inline int CreatureFacingFromMovement(Vec2 delta, int previous = 4)
+{
+    if (std::abs(delta.x) + std::abs(delta.y) < 0.0001f)
+    {
+        return previous;
+    }
+    const float step = 6.283185307f / 16;
+    float yaw = std::atan2(delta.y, delta.x) - 1.570796327f;
+    if (previous >= 4)
+    {
+        float difference = std::remainder(yaw - (previous - 4) * step, 6.283185307f);
+        if (std::abs(difference) <= step * 0.55f)
+        {
+            return previous;
+        }
+    }
+    int sector = static_cast<int>(std::round(yaw / step));
+    return 4 + (sector % 16 + 16) % 16;
+}
+
 // Existing shader/VBO renderer extended with batched screen-space primitives.
 class Renderer
 {
