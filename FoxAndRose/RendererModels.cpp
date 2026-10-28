@@ -333,18 +333,27 @@ void Renderer::AggressiveCreature(Vec2 origin,
                                   float walkPhase,
                                   bool faceLeft,
                                   bool aggressive,
-                                  int facing)
+                                  int facing,
+                                  bool bear,
+                                  float* top)
 {
     const char* clip = aggressive ? "Alert/" : "Walk/";
     int frame = int(std::abs(walkPhase) * 1.2732395f) % 8;
-    if (ResourceMesh(std::string("Ape/") + clip + std::to_string(frame),
+    if (ResourceMesh(std::string(bear ? "Bear/" : "Ape/") + clip + std::to_string(frame),
                      origin,
                      70 * scale,
                      70 * scale,
                      70 * scale,
-                     facing >= 0 ? facing : (faceLeft ? 1 : 2)))
+                     facing >= 0 ? facing : (faceLeft ? 1 : 2),
+                     0,
+                     Color(),
+                     top))
     {
         return;
+    }
+    if (top)
+    {
+        *top = origin.y - 85 * scale;
     }
     float rise = (std::max)(0.0f, (std::min)(1.0f, upright));
     rise = rise * rise * (3 - 2 * rise);

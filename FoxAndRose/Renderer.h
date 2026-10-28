@@ -61,6 +61,16 @@ inline int FacingFromMovement(Vec2 delta, int previous = 0)
         return previous;
     }
     float horizontal = delta.x - delta.y, vertical = delta.x + delta.y;
+    // Retain the current axis near a diagonal to avoid frame-to-frame flicker.
+    const float bias = 1.2f;
+    if ((previous == 1 || previous == 2) && std::abs(vertical) < std::abs(horizontal) * bias)
+    {
+        return horizontal < 0 ? 1 : 2;
+    }
+    if ((previous == 0 || previous == 3) && std::abs(horizontal) < std::abs(vertical) * bias)
+    {
+        return vertical < 0 ? 3 : 0;
+    }
     return std::abs(horizontal) > std::abs(vertical) ? (horizontal < 0 ? 1 : 2)
                                                      : (vertical < 0 ? 3 : 0);
 }
@@ -107,7 +117,9 @@ public:
                             float walkPhase,
                             bool faceLeft,
                             bool aggressive,
-                            int facing = -1);
+                            int facing = -1,
+                            bool bear = false,
+                            float* top = nullptr);
     bool BeginShadows();
     void EndShadows();
     void FinishWorld(float time);
@@ -121,7 +133,8 @@ public:
                       float height,
                       int direction = -1,
                       float angle = 0,
-                      Color tint = Color());
+                      Color tint = Color(),
+                      float* top = nullptr);
     void Flush();
     void Triangle(Vec2 a, Vec2 b, Vec2 c, Color color);
     void Quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);

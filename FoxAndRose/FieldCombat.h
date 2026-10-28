@@ -49,6 +49,10 @@ public:
         bool huntingLoot = false;
         int village = -1;
         int facing = 0;
+        bool bear = false;
+        Vec2 wanderTarget;
+        float wanderTimer = 0;
+        unsigned wanderStep = 0;
     };
     std::vector<Unit*> units;
     RpgProgression stats;
@@ -306,16 +310,36 @@ public:
                 }
                 else if (distance > 0.65f)
                 {
-                    Vec2 goal = aggressive
-                                    ? player
-                                    : Vec2{u->home.x + std::cos(time * 0.35f + u->home.x) * 0.8f,
-                                           u->home.y + std::sin(time * 0.29f + u->home.y) * 0.8f};
+                    if (!aggressive)
+                    {
+                        u->wanderTimer -= dt;
+                        if (u->wanderTimer <= 0)
+                        {
+                            // Keep a destination for several seconds, including an arrival pause.
+                            float angle =
+                                u->home.x * 0.73f + u->home.y + (++u->wanderStep) * 2.399963f;
+                            Vec2 candidate{u->home.x + std::cos(angle) * 2.0f,
+                                           u->home.y + std::sin(angle) * 2.0f};
+                            u->wanderTarget =
+                                map.Walkable(candidate, 0.40f) &&
+                                        map.ClearLine(u->LocalPosition(), candidate, 0.40f)
+                                    ? candidate
+                                    : u->LocalPosition();
+                            u->wanderTimer = 4.0f + (u->wanderStep % 3) * 0.5f;
+                        }
+                    }
+                    else
+                    {
+                        u->wanderTimer = 0;
+                    }
+                    Vec2 goal = aggressive ? player : u->wanderTarget;
                     if (aggressive && !map.ClearLine(u->LocalPosition(), player, 0.28f))
                         goal = PathGoal(u->LocalPosition());
                     Vec2 d = Direction(u->LocalPosition(), goal);
                     float speed = aggressive ? (1.0f * 36 / 28) : (0.55f * 36 / 28);
-                    MoveCharacter(
-                        u->LocalPosition(), {d.x * dt * speed, d.y * dt * speed}, u, player);
+                    float remaining = WorldMap::Distance(u->LocalPosition(), goal);
+                    float travel = remaining > 0.10f ? (std::min)(speed * dt, remaining) : 0.0f;
+                    MoveCharacter(u->LocalPosition(), {d.x * travel, d.y * travel}, u, player);
                 }
                 if (u->stagger <= 0)
                 {
@@ -382,7 +406,9 @@ public:
         {
             bool alert = WorldMap::Distance(player, u.LocalPosition()) < 9;
             r.Ellipse(screen, 16 * scale, 7 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
-            r.AggressiveCreature(screen, scale, u.upright, u.phase, u.facing == 1, alert, u.facing);
+            float top = screen.y;
+            r.AggressiveCreature(
+                screen, scale, u.upright, u.phase, u.facing == 1, alert, u.facing, u.bear, &top);
             if (u.flash > 0)
                 r.Ellipse({screen.x, screen.y - 15 * scale},
                           18 * scale,
@@ -391,12 +417,12 @@ public:
             if (u.hp < 45)
             {
                 r.Rect(screen.x - 18 * scale,
-                       screen.y - 54 * scale,
+                       top - 10 * scale,
                        36 * scale,
                        4 * scale,
                        {0.1f, 0.08f, 0.06f});
                 r.Rect(screen.x - 18 * scale,
-                       screen.y - 54 * scale,
+                       top - 10 * scale,
                        36 * scale * u.hp / 45,
                        4 * scale,
                        {0.8f, 0.2f, 0.1f});
@@ -417,12 +443,6 @@ public:
                 SharedWorldMap().ClearLine(player, u.LocalPosition()))
             {
                 DrawKeyIcon(r, {screen.x, screen.y - 110 * scale}, L"F");
-                r.Text(screen.x,
-                       screen.y + 20 * scale,
-                       L"가죽 2개 → 회복약 1개",
-                       {0.95f, 0.83f, 0.5f},
-                       0.6f,
-                       true);
             }
         }
         else if (u.kind == Kind::Loot)
@@ -548,6 +568,7 @@ private:
         for (Vec2 p : map.lootSites)
             if (map.Walkable(p, 0.28f))
                 Add(Kind::Loot, p).medicine = random() % 3 == 0;
+        int enemyCount = 0;
         for (int y = 10; y < WorldMap::Height - 10; y += 15)
             for (int x = 10; x < WorldMap::Width - 10; x += 15)
             {
@@ -557,7 +578,10 @@ private:
                     if (WorldMap::Distance(p, entrance) < 14)
                         near = true;
                 if (!near && map.Walkable(p, 0.4f))
-                    Add(Kind::Enemy, p);
+                {
+                    Unit& enemy = Add(Kind::Enemy, p);
+                    enemy.bear = (enemyCount++ % 2) != 0;
+                }
             }
         // Recycle transient actors without mutating the graph during updates/draws.
         for (int i = 0; i < 32; ++i)
