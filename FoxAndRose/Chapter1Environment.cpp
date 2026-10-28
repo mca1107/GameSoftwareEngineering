@@ -58,8 +58,8 @@ void Chapter1::UpdateCreatures(float dt)
         c.alert = visible && Length(c.position, m_Player) < 7;
         c.upright =
             c.alert ? (std::max)(0.0f, c.upright - dt * 4) : (std::min)(1.0f, c.upright + dt * 2);
-        Vec2 goal{c.home.x + std::cos(m_Time * 0.35f + index * 2) * 0.65f,
-                  c.home.y + std::sin(m_Time * 0.29f + index * 2) * 0.65f};
+        Vec2 goal{c.home.x + std::cos(std::floor(m_Time / 4.5f) * 2.399963f + index * 2) * 0.65f,
+                  c.home.y + std::sin(std::floor(m_Time / 4.5f) * 2.399963f + index * 2) * 0.65f};
         if (c.alert)
         {
             if (m_Player.x < m_Observation.left)
@@ -76,6 +76,7 @@ void Chapter1::UpdateCreatures(float dt)
         if (std::sqrt(dx * dx + dy * dy) < 0.08f)
             continue;
         float heading = std::atan2(dy, dx), speed = c.alert ? 1.0f : 0.55f;
+        speed = (std::min)(speed, std::sqrt(dx * dx + dy * dy) / (std::max)(dt, 0.0001f));
         int steps = (std::max)(1, static_cast<int>(std::ceil(speed * dt / 0.08f)));
         for (int step = 0; step < steps; ++step)
         {
