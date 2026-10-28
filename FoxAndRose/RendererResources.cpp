@@ -90,7 +90,9 @@ bool Renderer::ResourceMesh(const std::string& name,
 
         std::vector<Face> faces;
         const float yaw[] = {-0.785398f, 0.785398f, -2.356194f, 2.356194f};
-        float rotation = direction >= 0 ? yaw[(std::min)(3, direction)] : 0;
+        float rotation = direction >= 4   ? (direction - 4) * (6.283185307f / 16)
+                         : direction >= 0 ? yaw[direction]
+                                          : 0;
         float cs = std::cos(rotation), sn = std::sin(rotation);
         const auto& mesh = source->second;
         for (size_t i = 0; i < mesh.size(); i += 3)
@@ -119,7 +121,7 @@ bool Renderer::ResourceMesh(const std::string& name,
         {
             projected.insert(projected.end(), face.vertices, face.vertices + 3);
         }
-        if (m_ResourceProjections.size() >= 512)
+        if (m_ResourceProjections.size() >= 1024)
         {
             m_ResourceProjections.clear();
         }

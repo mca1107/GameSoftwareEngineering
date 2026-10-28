@@ -48,7 +48,7 @@ public:
         bool active = true, medicine = false;
         bool huntingLoot = false;
         int village = -1;
-        int facing = 0;
+        int facing = 4;
         bool bear = false;
         Vec2 wanderTarget;
         float wanderTimer = 0;
@@ -95,6 +95,12 @@ public:
         return result;
     }
 
+    static float CharacterRadius(const Unit& unit)
+    {
+        // Ground-plane torso radius, calibrated to the rendered mesh (Bear at half scale).
+        return unit.kind == Kind::Enemy ? (unit.bear ? 0.50f : 0.52f) : 0.37f;
+    }
+
     void Attack(Vec2 player, Vec2 target, bool ranged)
     {
         if (stats.hp <= 0 || m_AttackTimer > 0)
@@ -126,7 +132,8 @@ public:
                 if (enemy->kind != Kind::Enemy || !enemy->active)
                     continue;
                 Vec2 d = Direction(player, enemy->LocalPosition());
-                if (WorldMap::Distance(player, enemy->LocalPosition()) <= 2.3f &&
+                if (WorldMap::Distance(player, enemy->LocalPosition()) <=
+                        2.3f + CharacterRadius(*enemy) &&
                     d.x * aim.x + d.y * aim.y >= 0 &&
                     SharedWorldMap().ClearLine(player, enemy->LocalPosition()))
                     Hit(*enemy, stats.MeleeDamage(), aim);
@@ -215,7 +222,7 @@ public:
     // Characters are solid, while pickups, projectiles and effects remain passable.
     void MoveCharacter(Vec2& position, Vec2 delta, Unit* self = nullptr, Vec2 player = {})
     {
-        const float radius = self ? (self->kind == Kind::Enemy ? 0.40f : 0.37f) : 0.28f;
+        const float radius = self ? CharacterRadius(*self) : 0.28f;
         const int steps = (std::max)(1, int(std::ceil(WorldMap::Distance({}, delta) / 0.08f)));
         for (int step = 0; step < steps; ++step)
         {
@@ -246,8 +253,7 @@ public:
                     {
                         continue;
                     }
-                    blocked = overlaps(other->LocalPosition(),
-                                       other->kind == Kind::Enemy ? 0.40f : 0.37f);
+                    blocked = overlaps(other->LocalPosition(), CharacterRadius(*other));
                 }
                 if (!blocked)
                 {
@@ -308,7 +314,7 @@ public:
                     u->velocity.y *= std::exp(-10 * dt);
                     u->stagger -= dt;
                 }
-                else if (distance > 0.65f)
+                else if (distance > 0.28f + CharacterRadius(*u))
                 {
                     if (!aggressive)
                     {
@@ -320,11 +326,12 @@ public:
                                 u->home.x * 0.73f + u->home.y + (++u->wanderStep) * 2.399963f;
                             Vec2 candidate{u->home.x + std::cos(angle) * 2.0f,
                                            u->home.y + std::sin(angle) * 2.0f};
-                            u->wanderTarget =
-                                map.Walkable(candidate, 0.40f) &&
-                                        map.ClearLine(u->LocalPosition(), candidate, 0.40f)
-                                    ? candidate
-                                    : u->LocalPosition();
+                            u->wanderTarget = map.Walkable(candidate, CharacterRadius(*u)) &&
+                                                      map.ClearLine(u->LocalPosition(),
+                                                                    candidate,
+                                                                    CharacterRadius(*u))
+                                                  ? candidate
+                                                  : u->LocalPosition();
                             u->wanderTimer = 4.0f + (u->wanderStep % 3) * 0.5f;
                         }
                     }
@@ -333,7 +340,8 @@ public:
                         u->wanderTimer = 0;
                     }
                     Vec2 goal = aggressive ? player : u->wanderTarget;
-                    if (aggressive && !map.ClearLine(u->LocalPosition(), player, 0.28f))
+                    if (aggressive &&
+                        !map.ClearLine(u->LocalPosition(), player, CharacterRadius(*u)))
                         goal = PathGoal(u->LocalPosition());
                     Vec2 d = Direction(u->LocalPosition(), goal);
                     float speed = aggressive ? (1.0f * 36 / 28) : (0.55f * 36 / 28);
@@ -349,11 +357,12 @@ public:
                     {
                         direction = {player.x - before.x, player.y - before.y};
                     }
-                    u->facing = FacingFromMovement(direction, u->facing);
+                    u->facing = CreatureFacingFromMovement(direction, u->facing);
                 }
                 u->phase += WorldMap::Distance(before, u->LocalPosition()) * 7;
-                if (WorldMap::Distance(player, u->LocalPosition()) < 0.9f && u->cooldown <= 0 &&
-                    invulnerable <= 0 && map.ClearLine(u->LocalPosition(), player))
+                if (WorldMap::Distance(player, u->LocalPosition()) < 0.50f + CharacterRadius(*u) &&
+                    u->cooldown <= 0 && invulnerable <= 0 &&
+                    map.ClearLine(u->LocalPosition(), player))
                 {
                     stats.hp = (std::max)(0, stats.hp - (std::max)(1, 12 - stats.defense));
                     u->cooldown = 1.2f;
@@ -378,7 +387,8 @@ public:
                     u->LocalPosition() = next;
                     for (Unit* enemy : units)
                         if (enemy->kind == Kind::Enemy && enemy->active &&
-                            WorldMap::Distance(next, enemy->LocalPosition()) < 0.45f)
+                            WorldMap::Distance(next, enemy->LocalPosition()) <
+                                CharacterRadius(*enemy) + 0.08f)
                         {
                             Hit(*enemy, u->damage, Direction({}, u->velocity));
                             u->active = false;
@@ -404,6 +414,7 @@ public:
             return;
         if (u.kind == Kind::Enemy)
         {
+            scale *= u.bear ? 0.5f : 1.0f;
             bool alert = WorldMap::Distance(player, u.LocalPosition()) < 9;
             r.Ellipse(screen, 16 * scale, 7 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
             float top = screen.y;
@@ -577,7 +588,7 @@ private:
                 for (Vec2 entrance : map.regions)
                     if (WorldMap::Distance(p, entrance) < 14)
                         near = true;
-                if (!near && map.Walkable(p, 0.4f))
+                if (!near && map.Walkable(p, 0.52f))
                 {
                     Unit& enemy = Add(Kind::Enemy, p);
                     enemy.bear = (enemyCount++ % 2) != 0;
