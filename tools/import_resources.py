@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1] / 'FoxAndRose/Resources/FAR_LowPoly_Kit'
+EYE_STATES = json.loads((ROOT / 'creature_eye_states.json').read_text(encoding='utf-8-sig'))
 
 
 def rotation(q):
@@ -102,7 +103,7 @@ class Glb:
                 triangles = points[idx,:3].reshape(-1,3,3)
                 color = self.doc['materials'][primitive['material']].get('pbrMetallicRoughness',{}).get('baseColorFactor',[1,1,1,1])
                 if alert and n.get('name','').startswith('Eye_'):
-                    color = [1.0, 0.005, 0.002, 1.0]
+                    color = EYE_STATES['chasing_player']['base_color']
                 # Convert glTF Y-up to the game's XY ground / Z-up coordinates.
                 triangles = triangles[:,:,[0,2,1]]
                 normal = np.cross(triangles[:,1]-triangles[:,0], triangles[:,2]-triangles[:,0])

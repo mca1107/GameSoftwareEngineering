@@ -1,0 +1,31 @@
+{
+  "targets": [
+    "Bear",
+    "Ape"
+  ],
+  "meshes": [
+    "Eye_L",
+    "Eye_R"
+  ],
+  "color_space": "linear RGB",
+  "normal": {
+    "material": "Creature_Eyes_Normal_Orange",
+    "base_color": [
+      0.95,
+      0.24,
+      0.012,
+      1
+    ]
+  },
+  "chasing_player": {
+    "material": "Creature_Eyes_Chase_Red",
+    "base_color": [
+      0.8,
+      0.012,
+      0.008,
+      1
+    ]
+  },
+  "rule": "Use red only while chasing the player. Restore orange on leaving chase. Do not infer chase from Run animation.",
+  "integration": "Material presets only; runtime state switching must be connected in game code."
+}
