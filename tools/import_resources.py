@@ -136,11 +136,11 @@ def main():
                 mesh = glb.geometry(clip, frame/7 if clip in ('Death', 'Trade') else frame/8)
                 mesh[:,:3] = (mesh[:,:3]-origin)/height
                 entries.append((f'{name}/{clip}/{frame}',mesh))
-        if name == 'Ape':
+        if name in ('Ape', 'Bear'):
             for frame in range(8):
                 mesh = glb.geometry('Run', frame/8, alert=True)
                 mesh[:,:3] = (mesh[:,:3]-origin)/height
-                entries.append((f'Ape/Alert/{frame}',mesh))
+                entries.append((f'{name}/Alert/{frame}',mesh))
     glb = Glb('Environment')
     groups = {
         'Crate':lambda n:n in ['Supply_Crate','Crate_Band','Crate_Band.001'],

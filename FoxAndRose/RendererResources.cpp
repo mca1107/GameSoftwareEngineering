@@ -68,7 +68,8 @@ bool Renderer::ResourceMesh(const std::string& name,
                             float height,
                             int direction,
                             float angle,
-                            Color tint)
+                            Color tint,
+                            float* top)
 {
     auto source = m_ResourceMeshes.find(name);
     if (source == m_ResourceMeshes.end())
@@ -125,11 +126,19 @@ bool Renderer::ResourceMesh(const std::string& name,
         found = m_ResourceProjections.emplace(key.str(), std::move(projected)).first;
     }
     float cs = std::cos(angle), sn = std::sin(angle);
+    if (top)
+    {
+        *top = origin.y;
+    }
     for (Vertex vertex : found->second)
     {
         float x = vertex.x, y = vertex.y;
         vertex.x = origin.x + x * cs - y * sn;
         vertex.y = origin.y + x * sn + y * cs;
+        if (top)
+        {
+            *top = (std::min)(*top, vertex.y);
+        }
         vertex.r *= tint.r;
         vertex.g *= tint.g;
         vertex.b *= tint.b;
