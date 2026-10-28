@@ -95,10 +95,15 @@ public:
         return result;
     }
 
+    static float CreatureScale(const Unit& unit)
+    {
+        return unit.bear ? 0.75f : 1.0f;
+    }
+
     static float CharacterRadius(const Unit& unit)
     {
-        // Ground-plane torso radius, calibrated to the rendered mesh (Bear at half scale).
-        return unit.kind == Kind::Enemy ? (unit.bear ? 0.50f : 0.52f) : 0.37f;
+        // Ground-plane torso radius, calibrated to the rendered mesh (Bear at 75% scale).
+        return unit.kind == Kind::Enemy ? (unit.bear ? 0.75f : 0.52f) : 0.37f;
     }
 
     void Attack(Vec2 player, Vec2 target, bool ranged)
@@ -414,7 +419,8 @@ public:
             return;
         if (u.kind == Kind::Enemy)
         {
-            scale *= u.bear ? 0.5f : 1.0f;
+            const float healthBarScale = scale;
+            scale *= CreatureScale(u);
             bool alert = WorldMap::Distance(player, u.LocalPosition()) < 9;
             r.Ellipse(screen, 16 * scale, 7 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
             float top = screen.y;
@@ -427,15 +433,15 @@ public:
                           {1, 0.65f, 0.3f, u.flash * 2});
             if (u.hp < 45)
             {
-                r.Rect(screen.x - 18 * scale,
-                       top - 10 * scale,
-                       36 * scale,
-                       4 * scale,
+                r.Rect(screen.x - 18 * healthBarScale,
+                       top - 10 * healthBarScale,
+                       36 * healthBarScale,
+                       4 * healthBarScale,
                        {0.1f, 0.08f, 0.06f});
-                r.Rect(screen.x - 18 * scale,
-                       top - 10 * scale,
-                       36 * scale * u.hp / 45,
-                       4 * scale,
+                r.Rect(screen.x - 18 * healthBarScale,
+                       top - 10 * healthBarScale,
+                       36 * healthBarScale * u.hp / 45,
+                       4 * healthBarScale,
                        {0.8f, 0.2f, 0.1f});
             }
         }
@@ -588,7 +594,7 @@ private:
                 for (Vec2 entrance : map.regions)
                     if (WorldMap::Distance(p, entrance) < 14)
                         near = true;
-                if (!near && map.Walkable(p, 0.52f))
+                if (!near && map.Walkable(p, enemyCount % 2 != 0 ? 0.75f : 0.52f))
                 {
                     Unit& enemy = Add(Kind::Enemy, p);
                     enemy.bear = (enemyCount++ % 2) != 0;
