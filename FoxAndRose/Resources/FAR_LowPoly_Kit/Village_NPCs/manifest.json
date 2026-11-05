@@ -1,0 +1,104 @@
+[
+  {
+    "id": "A",
+    "name": "청년 황소 · 야구점퍼",
+    "file": "Resident_A_Bull",
+    "height": 2.5550003051757812,
+    "top_z": 2.5550003051757812,
+    "waist_bend_degrees": 0,
+    "uniform_scale": 1,
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right"
+    ],
+    "version": "0.2"
+  },
+  {
+    "id": "B",
+    "name": "청년 사슴 · 스웨터",
+    "file": "Resident_B_Deer",
+    "height": 2.554999828338623,
+    "top_z": 2.554999828338623,
+    "waist_bend_degrees": 0,
+    "uniform_scale": 1,
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right"
+    ],
+    "version": "0.2"
+  },
+  {
+    "id": "C",
+    "name": "노인 회색 쥐 · 카디건",
+    "file": "Resident_C_Mouse",
+    "height": 2.415666341781616,
+    "top_z": 2.415666341781616,
+    "waist_bend_degrees": 30,
+    "uniform_scale": 1,
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right"
+    ],
+    "version": "0.2"
+  },
+  {
+    "id": "D",
+    "name": "노인 푸들 · 니트 조끼",
+    "file": "Resident_D_Poodle",
+    "height": 2.415666341781616,
+    "top_z": 2.415666341781616,
+    "waist_bend_degrees": 30,
+    "uniform_scale": 1,
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right"
+    ],
+    "version": "0.2"
+  },
+  {
+    "id": "E",
+    "name": "어린이 골든 리트리버 · 활동복",
+    "file": "Resident_E_Retriever",
+    "height": 1.277500033378601,
+    "top_z": 1.277500033378601,
+    "waist_bend_degrees": 0,
+    "uniform_scale": 0.5,
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right"
+    ],
+    "version": "0.2"
+  },
+  {
+    "id": "F",
+    "name": "어린이 삼색 고양이 · 활동복",
+    "file": "Resident_F_Calico",
+    "height": 1.2775001525878906,
+    "top_z": 1.2775001525878906,
+    "waist_bend_degrees": 0,
+    "uniform_scale": 0.5,
+    "animations": [
+      "Idle",
+      "Walk",
+      "Run",
+      "Turn_Left",
+      "Turn_Right"
+    ],
+    "version": "0.2"
+  }
+]

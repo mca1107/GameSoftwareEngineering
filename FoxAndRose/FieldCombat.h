@@ -48,6 +48,8 @@ public:
         bool active = true, medicine = false;
         bool huntingLoot = false;
         int village = -1;
+        int residentModel = 0;
+        bool walking = false;
         int facing = 4;
         bool bear = false;
         Vec2 wanderTarget;
@@ -103,6 +105,10 @@ public:
     static float CharacterRadius(const Unit& unit)
     {
         // Ground-plane torso radius, calibrated to the rendered mesh (Bear at 75% scale).
+        if (unit.kind == Kind::Resident && unit.residentModel >= 4)
+        {
+            return 0.185f;
+        }
         return unit.kind == Kind::Enemy ? (unit.bear ? 0.75f : 0.52f) : 0.37f;
     }
 
@@ -292,12 +298,22 @@ public:
                 continue;
             if (u->kind == Kind::Resident)
             {
+                u->walking = false;
                 if (WorldMap::Distance(player, u->home) < 45)
                 {
-                    Vec2 target{u->home.x + std::sin(time * 0.3f + u->home.x) * 1.0f, u->home.y};
-                    Vec2 d = Direction(u->LocalPosition(), target);
-                    MoveCharacter(
-                        u->LocalPosition(), {d.x * dt * 0.35f, d.y * dt * 0.35f}, u, player);
+                    Vec2 before = u->LocalPosition();
+                    float angle = std::floor(time / 5.0f) * 2.399963f + u->home.x;
+                    Vec2 target{u->home.x + std::cos(angle), u->home.y + std::sin(angle)};
+                    Vec2 d = Direction(before, target);
+                    float distance = WorldMap::Distance(before, target);
+                    float speed = u->residentModel == 2 || u->residentModel == 3 ? 0.23f : 0.35f;
+                    float travel = distance > 0.10f ? (std::min)(distance, speed * dt) : 0;
+                    MoveCharacter(u->LocalPosition(), {d.x * travel, d.y * travel}, u, player);
+                    Vec2 moved{u->LocalPosition().x - before.x, u->LocalPosition().y - before.y};
+                    float length = WorldMap::Distance({}, moved);
+                    u->walking = length > 0.0001f;
+                    u->facing = CreatureFacingFromMovement(moved, u->facing);
+                    u->phase += u->walking ? length * (u->residentModel >= 4 ? 12 : 7) : dt;
                 }
             }
             else if (u->kind == Kind::Enemy)
@@ -447,8 +463,20 @@ public:
         }
         else if (u.kind == Kind::Resident)
         {
-            r.DrawModel(Renderer::Model::Rose, screen, scale * 0.76f);
-            r.Text(screen.x, screen.y - 78 * scale, L"주민", {0.8f, 0.87f, 0.77f}, 0.55f, true);
+            std::string name = "Resident";
+            name += static_cast<char>('A' + u.residentModel);
+            name += u.walking ? "/Walk/" : "/Idle/";
+            name += std::to_string(static_cast<int>(u.phase * 1.2732395f) % 8);
+            float size = 81 * scale * 0.76f;
+            float top = screen.y;
+            if (!r.ResourceMesh(name, screen, size, size, size, u.facing, 0, Color(), &top))
+            {
+                r.DrawModel(Renderer::Model::Rose,
+                            screen,
+                            scale * 0.76f * (u.residentModel >= 4 ? 0.5f : 1.0f));
+                top = screen.y - size;
+            }
+            r.Text(screen.x, top - 12 * scale, L"주민", {0.8f, 0.87f, 0.77f}, 0.55f, true);
         }
         else if (u.kind == Kind::Merchant)
         {
@@ -569,7 +597,9 @@ private:
             {
                 Vec2 p{village.center.x - 21 + (n % 10) * 4.5f,
                        village.center.y + (n < 10 ? -1.0f : 3.5f)};
-                Unit& npc = Add(n == 0 ? Kind::Merchant : Kind::Resident, p);
+                Unit& npc = Add(Kind::Resident, p);
+                // Five young adults (A/B), two elders (C/D), three children (E/F).
+                npc.residentModel = n < 5 ? (n + i) % 2 : n < 7 ? 2 + n - 5 : 4 + (n - 7 + i) % 2;
                 npc.village = i;
             }
         }
