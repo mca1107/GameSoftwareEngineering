@@ -278,7 +278,7 @@ struct WorldMap
                            names[i],
                            moods[i],
                            5 + int(random() % 6),
-                           10 + int(random() % 11)};
+                           10};
         }
         objects.clear();
         lootSites.clear();

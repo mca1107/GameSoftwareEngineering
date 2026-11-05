@@ -141,6 +141,19 @@ def main():
                 mesh = glb.geometry('Run', frame/8, alert=True)
                 mesh[:,:3] = (mesh[:,:3]-origin)/height
                 entries.append((f'{name}/Alert/{frame}',mesh))
+    residents = json.loads((ROOT / 'Village_NPCs/manifest.json').read_text(encoding='utf-8-sig'))
+    assert {entry['id'] for entry in residents} == set('ABCDEF')
+    for resident in residents:
+        glb = Glb('Village_NPCs/' + resident['file'])
+        base = glb.geometry('Idle', 0)
+        low, high = base[:, :3].min(0), base[:, :3].max(0)
+        origin = np.array([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]])
+        for clip in ('Idle', 'Walk'):
+            for frame in range(8):
+                mesh = glb.geometry(clip, frame / 8)
+                # Normalize all residents against Fox, preserving child and elderly proportions.
+                mesh[:, :3] = (mesh[:, :3] - origin) / anthro_height
+                entries.append((f"Resident{resident['id']}/{clip}/{frame}", mesh))
     glb = Glb('Environment')
     groups = {
         'Crate':lambda n:n in ['Supply_Crate','Crate_Band','Crate_Band.001'],
