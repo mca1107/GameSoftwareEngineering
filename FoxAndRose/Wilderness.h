@@ -1238,25 +1238,20 @@ private:
         {
             Vec2 guide = Project(position);
             guide.y -= 95 * m_Scale / 28;
-            auto key = [&](const wchar_t* label, float offset)
-            {
-                r.Rect(guide.x + offset - 30, guide.y - 16, 60, 32, {1, 1, 1});
-                r.Text(guide.x + offset, guide.y, label, {0.08f, 0.10f, 0.09f}, 0.75f, true, true);
-            };
             if (Journey().dashUnlocked && m_DashDistance < 6.0f)
             {
-                key(L"Shift", 0);
-                guide.y -= 40;
+                DrawKeyIcon(r, guide, L"Shift", 64);
+                guide.y -= 48;
             }
             if (Journey().attackUnlocked)
             {
                 if (!m_MeleeUsed)
                 {
-                    key(L"LMB", -35);
+                    DrawMouseGuide(r, {guide.x - (m_RangedUsed ? 0.0f : 24.0f), guide.y});
                 }
                 if (!m_RangedUsed)
                 {
-                    key(L"RMB", 35);
+                    DrawMouseGuide(r, {guide.x + (m_MeleeUsed ? 0.0f : 24.0f), guide.y}, true);
                 }
             }
         }

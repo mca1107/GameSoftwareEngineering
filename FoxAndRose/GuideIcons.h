@@ -13,23 +13,24 @@ enum class GoalIcon
     Depart
 };
 
-inline void DrawKeyIcon(Renderer& r, Vec2 p, const wchar_t* key)
+inline void DrawKeyIcon(Renderer& r, Vec2 p, const wchar_t* key, float width = 30)
 {
-    r.Rect(p.x - 15, p.y - 16, 30, 32, {0.65f, 0.68f, 0.69f});
-    r.Rect(p.x - 12, p.y - 13, 24, 24, {1, 1, 1});
+    r.Rect(p.x - width * 0.5f, p.y - 16, width, 32, {0.65f, 0.68f, 0.69f});
+    r.Rect(p.x - width * 0.5f + 3, p.y - 13, width - 6, 24, {1, 1, 1});
     r.Text(p.x, p.y - 1, key, {0.08f, 0.10f, 0.09f}, 0.9f, true, true);
 }
 
-inline void DrawMouseGuide(Renderer& r, Vec2 p)
+inline void DrawMouseGuide(Renderer& r, Vec2 p, bool rightButton = false)
 {
     Color shell{0.85f, 0.85f, 0.74f}, dark{0.09f, 0.13f, 0.12f};
     r.Ellipse(p, 15, 22, shell);
     r.Ellipse(p, 12, 19, dark);
-    // A depressed left button; the right button remains unlit.
-    r.Quad({p.x - 10, p.y - 12},
-           {p.x - 2, p.y - 16},
-           {p.x - 2, p.y - 2},
-           {p.x - 11, p.y - 2},
+    // Mirror the highlighted button for the ranged-attack guide.
+    float side = rightButton ? -1.0f : 1.0f;
+    r.Quad({p.x - 10 * side, p.y - 12},
+           {p.x - 2 * side, p.y - 16},
+           {p.x - 2 * side, p.y - 2},
+           {p.x - 11 * side, p.y - 2},
            {1, 0.76f, 0.28f});
     r.Line({p.x, p.y - 17}, {p.x, p.y - 1}, 1.5f, shell);
     r.Line({p.x - 11, p.y}, {p.x + 11, p.y}, 1.5f, shell);
@@ -69,14 +70,21 @@ inline void DrawGoalIcon(Renderer& r, Vec2 p, GoalIcon icon)
                {p.x + 11, p.y - 5},
                {p.x, p.y + 1},
                {0.43f, 0.32f, 0.12f});
-        r.Quad({p.x - 11, p.y - 5}, {p.x, p.y + 1}, {p.x, p.y + 15}, {p.x - 11, p.y + 9}, gold);
+        r.Quad({p.x - 11, p.y - 5},
+               {p.x, p.y + 1},
+               {p.x, p.y + 15},
+               {p.x - 11, p.y + 9},
+               gold);
         r.Quad({p.x, p.y + 1},
                {p.x + 11, p.y - 5},
                {p.x + 11, p.y + 9},
                {p.x, p.y + 15},
                {0.83f, 0.61f, 0.23f});
-        r.Quad(
-            {p.x - 11, p.y - 5}, {p.x, p.y - 10}, {p.x - 6, p.y - 16}, {p.x - 18, p.y - 10}, gold);
+        r.Quad({p.x - 11, p.y - 5},
+               {p.x, p.y - 10},
+               {p.x - 6, p.y - 16},
+               {p.x - 18, p.y - 10},
+               gold);
         r.Quad(
             {p.x, p.y - 10}, {p.x + 11, p.y - 5}, {p.x + 18, p.y - 10}, {p.x + 6, p.y - 16}, gold);
     }
