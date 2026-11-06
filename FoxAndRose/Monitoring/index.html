@@ -32,10 +32,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .meter-label { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; color: white; text-shadow: 0 1px 3px #000; }
 .stats-line { display: flex; justify-content: space-between; gap: 8px; color: #f3d686; font-weight: bold; }
 .icon-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
-.status-icon { position: relative; width: 54px; height: 54px; display: grid; place-items: center; border: 2px solid #a1aacf; background: #1c283d; color: #edca76; font-size: 30px; cursor: help; }
+.status-icon { position: relative; width: 54px; height: 54px; display: grid; place-items: center; border: 2px solid #a1aacf; background: #1c283d; color: #faad40; font-size: 30px; cursor: help; }
 .status-icon.locked { background: #202333; color: #717587; border-color: #636a83; }
 .lock { position: absolute; bottom: 2px; right: 2px; font-size: 10px; background: #343a50; color: #d2d6e0; padding: 1px 3px; }
-.icon-tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 2; width: max-content; max-width: 220px; white-space: pre-line; padding: 10px; background: #101723; color: #fff; font-size: 13px; border: 1px solid #a1aacf; }
+.icon-tip { display: none; position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 2; width: max-content; max-width: 296px; white-space: pre-line; padding: 10px; background: #101723; color: #fff; font-size: 13px; border: 1px solid #a1aacf; }
 .status-icon:hover .icon-tip, .status-icon:focus .icon-tip { display: block; }
 .inventory-list { padding: 0; list-style: none; }
 .inventory-list li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #465249; }
@@ -158,10 +158,20 @@ function renderDetails(data) {
             stats.append(text("span", "MHP " + p.maxHp), text("span", "ATK " + p.attack), text("span", "DFS " + p.defense));
             sheet.append(hpRow, stats, text("h3", "스킬", "inventory-section"));
             const skills = text("div", "", "icon-row");
-            const symbols = ["➤", "✦", "◉", "✚"];
-            p.skills.forEach((open, i) => skills.append(statusIcon(symbols[i],
-                (i === 0 ? "대쉬" : "스킬" + (i + 1)) + " · " + (open ? "해금" : "잠김") +
-                (i === 0 ? "\nShift로 이동 속도 1.5배" : "\n샘플 스킬"), !open)));
+            const paths = [
+                '<path d="M11 15h9l5 9 13 6v8H11z"/><path d="M11 38h27" stroke="currentColor" stroke-width="3"/><path d="m21 25 5 3" stroke="#1c283d" stroke-width="2"/>',
+                '<path d="M12 10h24l-2 22-10 9-10-9z"/>',
+                '<ellipse cx="24" cy="24" rx="14" ry="8"/><ellipse cx="24" cy="24" rx="4" ry="6" fill="#1c283d"/>',
+                '<path d="M13 24h22M24 13v22" stroke="currentColor" stroke-width="6"/>'
+            ];
+            p.skills.forEach((open, i) => {
+                const description = (i === 0 ? "대쉬\nShift를 누르고 이동하면 이동 속도 1.5배" : "스킬" + (i + 1)) + (open ? "" : "\n잠김");
+                const icon = statusIcon("", description, !open);
+                const artwork = document.createElement("span");
+                artwork.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" fill="currentColor" aria-hidden="true">' + paths[i] + '</svg>';
+                icon.prepend(artwork);
+                skills.append(icon);
+            });
             sheet.append(skills);
             const effects = text("div", "", "icon-row");
             if (p.sampleEffect) effects.append(statusIcon("▤", "10:00\n튜토리얼 중 (고정된 샘플 효과)"));

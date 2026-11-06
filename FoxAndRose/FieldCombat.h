@@ -504,7 +504,6 @@ public:
                             scale * 0.76f * (u.residentModel >= 4 ? 0.5f : 1.0f));
                 top = screen.y - size;
             }
-            r.Text(screen.x, top - 12 * scale, L"주민", {0.8f, 0.87f, 0.77f}, 0.55f, true);
         }
         else if (u.kind == Kind::Merchant)
         {
