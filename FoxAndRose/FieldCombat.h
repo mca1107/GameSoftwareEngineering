@@ -94,6 +94,7 @@ public:
         result.items = {{ammo, medicine, scrap, 0, 0, creatureHide}};
         result.mapPieces = Journey().mapPieces;
         result.showSampleEffect = false;
+        result.skillsUnlocked[0] = Journey().dashUnlocked;
         return result;
     }
 
@@ -112,21 +113,44 @@ public:
         return unit.kind == Kind::Enemy ? (unit.bear ? 0.75f : 0.52f) : 0.37f;
     }
 
-    void Attack(Vec2 player, Vec2 target, bool ranged)
+    static bool InChapter1Refuge(Vec2 p, float radius = 0)
     {
-        if (stats.hp <= 0 || m_AttackTimer > 0)
-            return;
+        return WorldMap::Distance(p, SharedWorldMap().regions[0]) < 12.0f + radius;
+    }
+
+    bool IsChasing(const Unit& unit, Vec2 player) const
+    {
+        return unit.active && unit.kind == Kind::Enemy && !InChapter1Refuge(player) &&
+               WorldMap::Distance(player, unit.LocalPosition()) < 9;
+    }
+
+    bool AnyChasing(Vec2 player) const
+    {
+        for (const Unit* unit : units)
+        {
+            if (IsChasing(*unit, player))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool Attack(Vec2 player, Vec2 target, bool ranged)
+    {
+        if (!Journey().attackUnlocked || stats.hp <= 0 || m_AttackTimer > 0)
+            return false;
         aim = Direction(player, target);
         if (ranged)
         {
             if (!ammo)
             {
                 Notify(L"돌이 없습니다.");
-                return;
+                return false;
             }
             Unit* stone = Reuse(Kind::Stone);
             if (!stone)
-                return;
+                return false;
             --ammo;
             stone->LocalPosition() = player;
             stone->velocity = {aim.x * 9, aim.y * 9};
@@ -150,6 +174,7 @@ public:
                     Hit(*enemy, stats.MeleeDamage(), aim);
             }
         }
+        return true;
     }
 
     Unit* NearbyMerchant(Vec2 player)
@@ -251,7 +276,9 @@ public:
                     return next < radius + otherRadius &&
                            next < WorldMap::Distance(position, other) + 0.000001f;
                 };
-                bool blocked = self && overlaps(player, 0.28f);
+                bool blocked =
+                    self && (overlaps(player, 0.28f) ||
+                             (self->kind == Kind::Enemy && InChapter1Refuge(candidate, radius)));
                 for (const Unit* other : units)
                 {
                     if (blocked)
@@ -323,7 +350,7 @@ public:
                     continue;
                 u->cooldown = (std::max)(0.0f, u->cooldown - dt);
                 u->flash = (std::max)(0.0f, u->flash - dt);
-                bool aggressive = distance < 9;
+                bool aggressive = IsChasing(*u, player);
                 u->upright = aggressive ? (std::max)(0.0f, u->upright - dt * 4)
                                         : (std::min)(1.0f, u->upright + dt * 2);
                 Vec2 before = u->LocalPosition();
@@ -381,7 +408,8 @@ public:
                     u->facing = CreatureFacingFromMovement(direction, u->facing);
                 }
                 u->phase += WorldMap::Distance(before, u->LocalPosition()) * 7;
-                if (WorldMap::Distance(player, u->LocalPosition()) < 0.50f + CharacterRadius(*u) &&
+                if (aggressive &&
+                    WorldMap::Distance(player, u->LocalPosition()) < 0.50f + CharacterRadius(*u) &&
                     u->cooldown <= 0 && invulnerable <= 0 &&
                     map.ClearLine(u->LocalPosition(), player))
                 {
@@ -437,7 +465,7 @@ public:
         {
             const float healthBarScale = scale;
             scale *= CreatureScale(u);
-            bool alert = WorldMap::Distance(player, u.LocalPosition()) < 9;
+            bool alert = IsChasing(u, player);
             r.Ellipse(screen, 16 * scale, 7 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
             float top = screen.y;
             r.AggressiveCreature(
@@ -620,7 +648,7 @@ private:
             for (int x = 10; x < WorldMap::Width - 10; x += 15)
             {
                 Vec2 p{x + 0.5f + random() % 6, y + 0.5f + random() % 6};
-                bool near = map.VillageAt(p) >= 0;
+                bool near = map.VillageAt(p) >= 0 || InChapter1Refuge(p, 0.75f);
                 for (Vec2 entrance : map.regions)
                     if (WorldMap::Distance(p, entrance) < 14)
                         near = true;

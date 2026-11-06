@@ -16,7 +16,7 @@ struct InventoryStatus
     int hp = 100;
     int defense = 2;
     std::wstring effects = L"없음";
-    std::array<bool, 4> skillsUnlocked{{true, false, false, false}};
+    std::array<bool, 4> skillsUnlocked{{false, false, false, false}};
     bool showSampleEffect = true;
     // Stones, medicine, scrap, preserved food, household supplies, creature hide.
     std::array<int, 6> items{};
@@ -205,7 +205,8 @@ inline void DrawInventoryPanel(Renderer& r,
         }
         if (hover)
         {
-            tooltip = L"스킬" + std::to_wstring(skill + 1);
+            tooltip = skill == 0 ? L"대쉬 · Shift를 누르고 이동하면 이동 속도 1.5배"
+                                 : L"스킬" + std::to_wstring(skill + 1);
             detail = unlocked ? L"" : L"잠김";
         }
     }

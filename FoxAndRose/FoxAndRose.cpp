@@ -108,7 +108,11 @@ void DrawButton(Button b, const wchar_t* label)
 
 InventoryStatus CurrentStatus()
 {
-    return chapter2 ? chapter2->Status() : chapter1 ? chapter1->Status() : wilderness->Status();
+    InventoryStatus status = chapter2   ? chapter2->Status()
+                             : chapter1 ? chapter1->Status()
+                                        : wilderness->Status();
+    status.skillsUnlocked[0] = Journey().dashUnlocked;
+    return status;
 }
 
 void EnterChapter(int chapter, bool debugEntry = false)
@@ -535,6 +539,7 @@ void Tick(int)
     previous = now;
     if (!gameWindow || GetForegroundWindow() == gameWindow)
     {
+        keys[16] = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
         applicationScene.Update(dt);
         if (screen == Screen::Playing && chapter1 && chapter1->ReadyForChapter2())
         {

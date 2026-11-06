@@ -105,7 +105,7 @@ public:
     bool DialogueActive() const
     {
         return !region && (m_MerchantDialogue != MerchantDialogue::None ||
-                           (m_IntroPage >= 0 && m_IntroPage < 3));
+                           (m_IntroPage >= 0 && m_IntroPage < 3) || m_Lesson != 0);
     }
 
     void AdvanceDialogue()
@@ -115,8 +115,25 @@ public:
             m_MerchantDialogue = MerchantDialogue::None;
             m_TalkingMerchant = nullptr;
         }
+        else if (m_MerchantDialogue == MerchantDialogue::None && m_Lesson != 0)
+        {
+            if (++m_LessonPage >= 2)
+            {
+                if (m_Lesson == 1)
+                {
+                    Journey().dashUnlocked = true;
+                }
+                else
+                {
+                    Journey().attackUnlocked = true;
+                }
+                m_Lesson = 0;
+            }
+        }
         else if (m_MerchantDialogue == MerchantDialogue::None && DialogueActive())
+        {
             ++m_IntroPage;
+        }
     }
 
     void Click(bool ranged, int x, int y)
@@ -170,7 +187,17 @@ public:
                 break;
             }
         }
-        m_Combat.Attack(position, target, ranged);
+        if (m_Combat.Attack(position, target, ranged))
+        {
+            if (ranged)
+            {
+                m_RangedUsed = true;
+            }
+            else
+            {
+                m_MeleeUsed = true;
+            }
+        }
     }
 
     bool Interact()
@@ -211,13 +238,14 @@ public:
         float x = (keys['d'] ? 1.0f : 0) - (keys['a'] ? 1.0f : 0);
         float y = (keys['s'] ? 1.0f : 0) - (keys['w'] ? 1.0f : 0);
         moving = x != 0 || y != 0;
+        m_Running = moving && keys[16] && Journey().dashUnlocked;
         if (moving)
         {
             facing = x < 0 ? 1 : x > 0 ? 2 : y < 0 ? 3 : 0;
             Vec2 delta{x + 2 * y, 2 * y - x};
             float length = WorldMap::Distance({}, delta);
-            delta.x *= (2.5f * 30 / 28) * dt / length;
-            delta.y *= (2.5f * 30 / 28) * dt / length;
+            delta.x *= (2.5f * 30 / 28) * (m_Running ? 1.5f : 1.0f) * dt / length;
+            delta.y *= (2.5f * 30 / 28) * (m_Running ? 1.5f : 1.0f) * dt / length;
             if (region)
             {
                 m_RegionPosition.x =
@@ -229,7 +257,17 @@ public:
             {
                 Vec2 before = position;
                 m_Combat.MoveCharacter(position, delta);
-                moving = WorldMap::Distance(before, position) > 0.0001f;
+                float travelled = WorldMap::Distance(before, position);
+                moving = travelled > 0.0001f;
+                m_Running = m_Running && moving;
+                if (Journey().Completed(1))
+                {
+                    m_FieldDistance += travelled;
+                    if (m_Running)
+                    {
+                        m_DashDistance += travelled;
+                    }
+                }
                 Reveal();
             }
         }
@@ -239,6 +277,17 @@ public:
             if (village >= 0)
             {
                 m_VillageVisited[village] = true;
+            }
+            if (Journey().Completed(1) && !Journey().dashUnlocked && m_FieldDistance >= 4.0f)
+            {
+                StartLesson(1);
+                return;
+            }
+            if (Journey().Completed(1) && !Journey().attackUnlocked &&
+                m_Combat.AnyChasing(position))
+            {
+                StartLesson(2);
+                return;
             }
             m_Combat.Update(dt, position, time);
         }
@@ -481,6 +530,18 @@ private:
     std::array<bool, 5> m_VillageVisited{};
     FieldCombat m_Combat;
     std::array<bool, WorldMap::Width * WorldMap::Height> m_Explored{};
+    bool m_Running = false;
+    float m_FieldDistance = 0, m_DashDistance = 0;
+    bool m_MeleeUsed = false, m_RangedUsed = false;
+    int m_Lesson = 0, m_LessonPage = 0;
+
+    void StartLesson(int lesson)
+    {
+        m_Lesson = lesson;
+        m_LessonPage = 0;
+        moving = m_Running = false;
+    }
+
     bool m_IntroShown = false;
     int m_IntroPage = -1;
 #ifdef FAR_ACTOR_SCENE
@@ -887,7 +948,13 @@ private:
     {
         Vec2 p = Project(position);
         r.Ellipse(p, 10 * m_Scale / 28, 4 * m_Scale / 28, {0.02f, 0.03f, 0.02f, 0.3f});
-        r.Character(p, m_Scale / 28 * 0.76f, facing, moving ? 1 + int(time * 9) % 7 : 0, false);
+        r.Character(p,
+                    m_Scale / 28 * 0.76f,
+                    facing,
+                    moving ? 1 + int(time * (m_Running ? 13 : 9)) % 7 : 0,
+                    false,
+                    Color(),
+                    m_Running);
         m_Combat.DrawWeapon(r, p, m_Scale / 28);
     }
 
@@ -1014,10 +1081,44 @@ private:
             float top = m_Height - 180.0f;
             r.Rect(24, top, m_Width - 48.0f, 160, {0.025f, 0.05f, 0.04f, 0.97f});
             r.Text(48, top + 22, L"여우", {0.94f, 0.79f, 0.45f}, 1.1f);
-            auto rows = r.WrapText(lines[m_IntroPage], m_Width - 136.0f, 0.95f);
+            static const wchar_t* dashLines[] = {
+                L"'그나저나 거점 바깥은 정말 넓네. 세상이 이렇게나 넓었다니...'",
+                L"'날이 저물기 전까지 지도에 표시된 곳까지 가려면 부지런히 달려야겠어.'"};
+            static const wchar_t* combatLines[] = {
+                L"'이런, 야생 크리처야!'", L"'주변에 있는 쇠파이프와 돌덩이로 공격해야겠어.'"};
+            const wchar_t* line = m_Lesson == 1   ? dashLines[m_LessonPage]
+                                  : m_Lesson == 2 ? combatLines[m_LessonPage]
+                                                  : lines[m_IntroPage];
+            auto rows = r.WrapText(line, m_Width - 136.0f, 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
                 r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
             DrawMouseGuide(r, {m_Width - 66.0f, m_Height - 61.0f});
+        }
+        if (!DialogueActive() && m_Combat.stats.hp > 0)
+        {
+            Vec2 guide = Project(position);
+            guide.y -= 95 * m_Scale / 28;
+            auto key = [&](const wchar_t* label, float offset)
+            {
+                r.Rect(guide.x + offset - 30, guide.y - 16, 60, 32, {1, 1, 1});
+                r.Text(guide.x + offset, guide.y, label, {0.08f, 0.10f, 0.09f}, 0.75f, true, true);
+            };
+            if (Journey().dashUnlocked && m_DashDistance < 6.0f)
+            {
+                key(L"Shift", 0);
+                guide.y -= 40;
+            }
+            if (Journey().attackUnlocked)
+            {
+                if (!m_MeleeUsed)
+                {
+                    key(L"LMB", -35);
+                }
+                if (!m_RangedUsed)
+                {
+                    key(L"RMB", 35);
+                }
+            }
         }
         if (m_Combat.stats.hp <= 0)
         {
@@ -1047,8 +1148,13 @@ private:
 
     void DrawRegionFox(Renderer& r)
     {
-        r.Character(
-            Project(m_RegionPosition), 0.76f, facing, moving ? 1 + int(time * 9) % 7 : 0, false);
+        r.Character(Project(m_RegionPosition),
+                    0.76f,
+                    facing,
+                    moving ? 1 + int(time * (m_Running ? 13 : 9)) % 7 : 0,
+                    false,
+                    Color(),
+                    m_Running);
     }
 
     void DrawRegionHud(Renderer& r)

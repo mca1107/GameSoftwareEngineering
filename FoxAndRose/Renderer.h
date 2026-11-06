@@ -145,8 +145,13 @@ public:
     void EndShadows();
     void FinishWorld(float time);
     void Surface(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color, int material, float u, float v);
-    void Character(
-        Vec2 feet, float scale, int direction, int frame, bool caretaker, Color tint = Color());
+    void Character(Vec2 feet,
+                   float scale,
+                   int direction,
+                   int frame,
+                   bool caretaker,
+                   Color tint = Color(),
+                   bool running = false);
     bool ResourceMesh(const std::string& name,
                       Vec2 origin,
                       float width,
