@@ -160,7 +160,8 @@ function renderDetails(data) {
             const skills = text("div", "", "icon-row");
             const symbols = ["➤", "✦", "◉", "✚"];
             p.skills.forEach((open, i) => skills.append(statusIcon(symbols[i],
-                "스킬" + (i + 1) + " · " + (open ? "해금" : "잠김") + "\n샘플 스킬", !open)));
+                (i === 0 ? "대쉬" : "스킬" + (i + 1)) + " · " + (open ? "해금" : "잠김") +
+                (i === 0 ? "\nShift로 이동 속도 1.5배" : "\n샘플 스킬"), !open)));
             sheet.append(skills);
             const effects = text("div", "", "icon-row");
             if (p.sampleEffect) effects.append(statusIcon("▤", "10:00\n튜토리얼 중 (고정된 샘플 효과)"));
