@@ -68,6 +68,16 @@ Button MainButton()
     return {width * 0.5f - 140, height * 0.5f + 28, 280, 54};
 }
 
+bool CanSkipChapter1()
+{
+    return DebugChapterBookmarks && chapter1 && Journey().activeRegion == 1;
+}
+
+Button SkipChapter1Button()
+{
+    return {width * 0.5f - 140, height * 0.5f + 94, 280, 54};
+}
+
 void ResetInput()
 {
     std::fill(std::begin(keys), std::end(keys), false);
@@ -135,6 +145,24 @@ void EnterChapter(int chapter, bool debugEntry = false)
     ResetInput();
 }
 
+void FinishChapter1()
+{
+    if (!chapter1)
+    {
+        return;
+    }
+    // Both normal completion and the debug shortcut grant the first map piece.
+    Journey().mapPieces |= chapter1->Status().mapPieces | 1;
+    Journey().Complete(1);
+    chapter1->StopSound();
+    chapter1.reset();
+    Journey().activeRegion = 0;
+    wilderness->ReturnToField(1);
+    screen = Screen::Playing;
+    inventoryView = {};
+    ResetInput();
+}
+
 void ConfigureApplicationScene()
 {
     menuActor.SetDraw(ActorLayer::World,
@@ -197,15 +225,22 @@ void ConfigureApplicationScene()
                            static_cast<float>(width),
                            static_cast<float>(height),
                            {0.01f, 0.025f, 0.02f, 0.72f});
-            renderer->Rect(
-                width * 0.5f - 220, height * 0.5f - 115, 440, 245, {0.055f, 0.09f, 0.075f, 0.98f});
+            renderer->Rect(width * 0.5f - 220,
+                           height * 0.5f - 115,
+                           440,
+                           CanSkipChapter1() ? 315.0f : 245.0f,
+                           {0.055f, 0.09f, 0.075f, 0.98f});
             renderer->Text(
                 width * 0.5f - 40, height * 0.5f - 85, L"일시정지", {0.95f, 0.85f, 0.6f});
             renderer->Text(
                 width * 0.5f - 126, height * 0.5f - 42, L"ESC를 다시 누르면 계속합니다.");
             DrawButton(MainButton(), L"메인화면으로");
+            if (CanSkipChapter1())
+            {
+                DrawButton(SkipChapter1Button(), L"챕터 1 스킵");
+            }
             renderer->Text(width * 0.5f - 163,
-                           height * 0.5f + 92,
+                           height * 0.5f + (CanSkipChapter1() ? 162 : 92),
                            L"방문 기록과 현재 진행을 유지합니다.",
                            {0.65f, 0.73f, 0.65f});
         });
@@ -461,6 +496,11 @@ void Mouse(int button, int state, int x, int y)
     }
     if (screen == Screen::Paused)
     {
+        if (CanSkipChapter1() && SkipChapter1Button().Contains(x, y))
+        {
+            FinishChapter1();
+            return;
+        }
         if (MainButton().Contains(x, y))
         {
             screen = Screen::Main;
@@ -498,12 +538,7 @@ void Tick(int)
         applicationScene.Update(dt);
         if (screen == Screen::Playing && chapter1 && chapter1->ReadyForChapter2())
         {
-            Journey().mapPieces |= chapter1->Status().mapPieces;
-            Journey().Complete(1);
-            chapter1.reset();
-            Journey().activeRegion = 0;
-            wilderness->ReturnToField(1);
-            ResetInput();
+            FinishChapter1();
         }
     }
     else
