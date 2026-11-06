@@ -165,13 +165,18 @@ inline void DrawInventoryPanel(Renderer& r,
         Color ink = unlocked ? Color(0.98f, 0.68f, 0.25f) : Color(0.26f, 0.29f, 0.34f);
         if (skill == 0)
         {
-            // A lightning-shaped sample icon; these slots do not activate gameplay skills.
-            r.Triangle(
-                {centerX + 7, y + 7}, {centerX - 10, centerY + 2}, {centerX + 4, centerY + 2}, ink);
-            r.Triangle({centerX - 7, y + iconSize - 7},
-                       {centerX + 10, centerY - 2},
-                       {centerX - 4, centerY - 2},
-                       ink);
+            r.Quad({centerX - 13, centerY - 9},
+                   {centerX - 4, centerY - 9},
+                   {centerX + 1, centerY + 2},
+                   {centerX - 13, centerY + 7},
+                   ink);
+            r.Quad({centerX - 13, centerY + 2},
+                   {centerX + 2, centerY},
+                   {centerX + 14, centerY + 6},
+                   {centerX + 14, centerY + 11},
+                   ink);
+            r.Rect(centerX - 13, centerY + 9, 27, 3, ink);
+            r.Line({centerX - 3, centerY + 1}, {centerX + 2, centerY + 4}, 2, theme.slot);
         }
         else if (skill == 1)
         {
@@ -205,9 +210,12 @@ inline void DrawInventoryPanel(Renderer& r,
         }
         if (hover)
         {
-            tooltip = skill == 0 ? L"대쉬 · Shift를 누르고 이동하면 이동 속도 1.5배"
-                                 : L"스킬" + std::to_wstring(skill + 1);
-            detail = unlocked ? L"" : L"잠김";
+            tooltip = skill == 0 ? L"대쉬" : L"스킬" + std::to_wstring(skill + 1);
+            detail = skill == 0 ? L"Shift를 누르고 이동하면 이동 속도 1.5배" : L"";
+            if (!unlocked)
+            {
+                detail += detail.empty() ? L"잠김" : L"\n잠김";
+            }
         }
     }
 
@@ -267,14 +275,24 @@ inline void DrawInventoryPanel(Renderer& r,
 
     if (!tooltip.empty())
     {
-        float tooltipWidth = 206, tooltipHeight = detail.empty() ? 38.0f : 68.0f;
+        float tooltipWidth = tooltip == L"대쉬" ? 320.0f : 206.0f;
+        auto detailLines = r.WrapText(detail, tooltipWidth - 24, 0.85f);
+        float tooltipHeight = detail.empty() ? 38.0f : 42.0f + 24.0f * detailLines.size();
         float tx = (std::min)(mouseX + 16.0f, width - tooltipWidth - 8);
         float ty = (std::min)(mouseY + 20.0f, height - tooltipHeight - 8);
         r.Rect(tx, ty, tooltipWidth, tooltipHeight, theme.highlight);
         r.Rect(tx + 1, ty + 1, tooltipWidth - 2, tooltipHeight - 2, {0.04f, 0.045f, 0.08f, 1});
         r.Text(tx + tooltipWidth * 0.5f, ty + 19, tooltip, {1, 0.94f, 0.77f}, 1, true, true);
-        if (!detail.empty())
-            r.Text(tx + tooltipWidth * 0.5f, ty + 49, detail, Color(), 1, true, true);
+        for (size_t line = 0; line < detailLines.size(); ++line)
+        {
+            r.Text(tx + tooltipWidth * 0.5f,
+                   ty + 49 + line * 24,
+                   detailLines[line],
+                   Color(),
+                   0.85f,
+                   true,
+                   true);
+        }
     }
     if (view.mapOpen)
     {
