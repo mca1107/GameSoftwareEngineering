@@ -278,7 +278,7 @@ public:
             {
                 m_VillageVisited[village] = true;
             }
-            if (Journey().Completed(1) && !Journey().dashUnlocked && m_FieldDistance >= 4.0f)
+            if (Journey().Completed(1) && !Journey().dashUnlocked && m_FieldDistance >= 12.0f)
             {
                 StartLesson(1);
                 return;
@@ -995,16 +995,6 @@ private:
             {
                 Vec2 marker = mini(c);
                 r.Rect(marker.x - 3, marker.y - 3, 6, 6, {0.45f, 0.85f, 0.8f});
-            }
-            if (Visible(c))
-            {
-                Vec2 label = Project(c);
-                r.Text(label.x,
-                       label.y - 40,
-                       WorldMap::VillageTitle(i),
-                       {0.82f, 0.94f, 0.8f},
-                       0.85f,
-                       true);
             }
         }
         if (CurrentVillage() >= 0)

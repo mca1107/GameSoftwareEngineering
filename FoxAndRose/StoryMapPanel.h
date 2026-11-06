@@ -113,8 +113,17 @@ inline void DrawStoryMapFragment(
             {
                 continue;
             }
-            Color color = WorldMap::Tint(map.At(xx, yy));
-            color.a = 0.58f;
+            WorldTerrain terrain = map.At(xx, yy);
+            Color color = WorldMap::Tint(terrain);
+            color.a = 0.16f;
+            if (terrain == WorldTerrain::Road || terrain == WorldTerrain::Bridge)
+            {
+                color = {0.47f, 0.30f, 0.13f, 0.80f};
+            }
+            else if (terrain == WorldTerrain::River)
+            {
+                color = {0.25f, 0.49f, 0.58f, 0.42f};
+            }
             Vec2 p = project(a);
             r.Rect(p.x, p.y, w / WorldMap::Width + 0.2f, h / WorldMap::Height + 0.2f, color);
         }
@@ -129,11 +138,11 @@ inline void DrawStoryMapFragment(
         Vec2 p = project(normalized);
         if (i != 0)
         {
-            r.Ellipse(p, w * 0.013f, h * 0.019f, {0.49f, 0.48f, 0.31f, 0.30f});
+            r.Ellipse(p, w * 0.013f, h * 0.019f, {0.87f, 0.73f, 0.42f, 0.65f});
             r.Line(
-                {p.x - w * 0.008f, p.y}, {p.x, p.y - h * 0.009f}, 1, {0.38f, 0.35f, 0.23f, 0.6f});
+                {p.x - w * 0.008f, p.y}, {p.x, p.y - h * 0.009f}, 1, {0.30f, 0.23f, 0.13f, 0.95f});
             r.Line(
-                {p.x, p.y - h * 0.009f}, {p.x + w * 0.008f, p.y}, 1, {0.38f, 0.35f, 0.23f, 0.6f});
+                {p.x, p.y - h * 0.009f}, {p.x + w * 0.008f, p.y}, 1, {0.30f, 0.23f, 0.13f, 0.95f});
         }
     }
     Color ink{0.34f, 0.28f, 0.18f, 0.48f};
