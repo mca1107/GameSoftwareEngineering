@@ -493,6 +493,8 @@ enum class JourneyEnding
 
 struct JourneyProgress
 {
+    bool dashUnlocked = false;
+    bool attackUnlocked = false;
     unsigned visited = 0;
     unsigned completed = 0;
     unsigned mapPieces = 0;
