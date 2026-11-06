@@ -115,7 +115,7 @@ public:
 
     static bool InChapter1Refuge(Vec2 p, float radius = 0)
     {
-        return WorldMap::Distance(p, SharedWorldMap().regions[0]) < 12.0f + radius;
+        return WorldMap::Distance(p, SharedWorldMap().regions[0]) < 18.0f + radius;
     }
 
     bool IsChasing(const Unit& unit, Vec2 player) const
