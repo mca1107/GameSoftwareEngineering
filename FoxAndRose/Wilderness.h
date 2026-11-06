@@ -1198,10 +1198,6 @@ private:
                            true);
                 }
             }
-            else
-            {
-                DrawMouseGuide(r, {m_Width - 66.0f, m_Height - 61.0f});
-            }
         }
         else if (DialogueActive())
         {
@@ -1222,7 +1218,6 @@ private:
             auto rows = r.WrapText(line, m_Width - 136.0f, 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
                 r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
-            DrawMouseGuide(r, {m_Width - 66.0f, m_Height - 61.0f});
         }
         if (!DialogueActive() && m_Combat.stats.hp > 0)
         {
