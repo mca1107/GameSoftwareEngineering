@@ -47,6 +47,16 @@ public:
                               DrawEntrance(r, i);
                           });
         }
+        for (int id = 2; id < 5; ++id)
+        {
+            auto& actor =
+                m_Scene.Root().CreateChild<Actor>("BridgeMaterial", QuestTargetPosition(id));
+            actor.SetDraw(ActorLayer::World,
+                          [this, id](const Actor&, Renderer& r)
+                          {
+                              DrawQuestObject(r, id);
+                          });
+        }
         m_Fox = &m_Scene.Root().CreateChild<Actor>("FieldFox", position);
         m_Fox->SetDraw(ActorLayer::World,
                        [this](const Actor&, Renderer& r)
@@ -104,12 +114,18 @@ public:
 
     bool DialogueActive() const
     {
-        return !region && (m_MerchantDialogue != MerchantDialogue::None ||
-                           (m_IntroPage >= 0 && m_IntroPage < 3) || m_Lesson != 0);
+        return !region &&
+               (m_MerchantDialogue != MerchantDialogue::None ||
+                (m_IntroPage >= 0 && m_IntroPage < 3) || m_Lesson != 0 || !m_QuestLine.empty());
     }
 
     void AdvanceDialogue()
     {
+        if (!m_QuestLine.empty())
+        {
+            m_QuestLine.clear();
+            return;
+        }
         if (m_MerchantDialogue == MerchantDialogue::Reply)
         {
             m_MerchantDialogue = MerchantDialogue::None;
@@ -138,7 +154,7 @@ public:
 
     void Click(bool ranged, int x, int y)
     {
-        if (region)
+        if (region || m_Arrived)
             return;
         if (DialogueActive())
         {
@@ -206,6 +222,42 @@ public:
         {
             return false;
         }
+        auto& map = SharedWorldMap();
+        int target = NearbyQuestTarget();
+        if (target >= 0)
+        {
+            if (target == 5)
+            {
+                if (!map.bridgeQuest)
+                {
+                    map.bridgeQuest = true;
+                    m_QuestLine = L"'다리가 끊어져서 건너갈 수 없네. 재료를 구해서 다리를 고쳐야 "
+                                  L"할 것 같아.'";
+                }
+                else if (map.RepairBridge())
+                {
+                    m_QuestLine = L"'다 고쳤어. 이제 강을 건널 수 있겠네.'";
+                }
+                else
+                {
+                    m_QuestLine = L"'통나무 3개와 로프 2개가 필요해. 주변을 더 찾아보자.'";
+                }
+            }
+            else
+            {
+                map.CollectBridgeMaterial(target);
+                if (target == 0 || target == 3 || target == 4)
+                {
+                    m_QuestLine = L"'통나무를 하나 얻었어.'";
+                }
+                else
+                {
+                    m_QuestLine = L"'로프를 하나 얻었어.'";
+                }
+            }
+            moving = m_Running = false;
+            return true;
+        }
         m_TalkingMerchant = m_Combat.NearbyMerchant(position);
         if (m_TalkingMerchant)
         {
@@ -223,7 +275,7 @@ public:
 
     bool CanAct() const
     {
-        return !DialogueActive() && (region || m_Combat.stats.hp > 0);
+        return !m_Arrived && !DialogueActive() && (region || m_Combat.stats.hp > 0);
     }
 
     void Update(float dt, const bool* keys)
@@ -290,6 +342,12 @@ public:
                 return;
             }
             m_Combat.Update(dt, position, time);
+            if (SharedWorldMap().bridgeRepaired &&
+                WorldMap::Distance(position, SharedWorldMap().regions[1]) < 3.0f)
+            {
+                m_Arrived = true;
+                moving = m_Running = false;
+            }
         }
     }
 
@@ -298,7 +356,7 @@ public:
         if (region || !CanAct())
             return -1;
         const auto& locations = SharedWorldMap().regions;
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < 1; ++i)
             if (WorldMap::Distance(position, locations[i]) < 2.4f)
                 return i + 1;
         return -1;
@@ -352,6 +410,12 @@ public:
 #else
         r.Begin(time);
         DrawTerrain(r);
+#ifndef FAR_ACTOR_SCENE
+        for (int id = 2; id < 5; ++id)
+        {
+            DrawQuestObject(r, id);
+        }
+#endif
 
         struct Item
         {
@@ -490,6 +554,75 @@ public:
     }
 
 private:
+    std::wstring m_QuestLine;
+    bool m_Arrived = false;
+
+    Vec2 QuestTargetPosition(int id) const
+    {
+        const auto& map = SharedWorldMap();
+        if (id < 2)
+        {
+            for (const auto* unit : m_Combat.units)
+            {
+                if (unit->kind == FieldCombat::Kind::Resident && unit->questGiver &&
+                    unit->village == id)
+                {
+                    return unit->LocalPosition();
+                }
+            }
+            return map.villages[id].center;
+        }
+        return id == 2 ? map.ruinReward : id < 5 ? map.logs[id - 3] : Vec2{163, 120};
+    }
+
+    int NearbyQuestTarget() const
+    {
+        const auto& map = SharedWorldMap();
+        int nearest = -1;
+        float distance = 2.5f;
+        for (int id = 0; id < 6; ++id)
+        {
+            if (id < 5 ? map.rewards[id] : map.bridgeRepaired)
+            {
+                continue;
+            }
+            Vec2 target = QuestTargetPosition(id);
+            float current = WorldMap::Distance(position, target);
+            if (current < distance && map.ClearLine(position, target))
+            {
+                distance = current;
+                nearest = id;
+            }
+        }
+        return nearest;
+    }
+
+    void DrawQuestObject(Renderer& r, int id)
+    {
+        const auto& map = SharedWorldMap();
+        if (map.rewards[id])
+        {
+            return;
+        }
+        Vec2 p = QuestTargetPosition(id);
+        if (!Visible(p, 80))
+        {
+            return;
+        }
+        Vec2 a = Project(p, 0.3f);
+        if (id >= 3)
+        {
+            Vec2 b = Project({p.x + 1.0f, p.y}, 0.3f);
+            r.Line(a, b, 12 * m_Scale / 28, {0.43f, 0.27f, 0.12f});
+            r.Ellipse(b, 5 * m_Scale / 28, 7 * m_Scale / 28, {0.74f, 0.56f, 0.32f});
+        }
+        else
+        {
+            r.Ellipse(a, 13, 7, {0.77f, 0.65f, 0.40f});
+            r.Ellipse(a, 8, 3, {0.30f, 0.28f, 0.19f});
+        }
+    }
+
     enum class MerchantDialogue
     {
         None,
@@ -650,6 +783,10 @@ private:
                 Color c =
                     WorldMap::Tint(terrain == WorldTerrain::Rock ? WorldTerrain::Meadow : terrain);
                 float v = ((x * 17 + y * 31) % 7) * 0.005f;
+                if (!map.InPlayableArea({x + 0.5f, y + 0.5f}))
+                {
+                    c = {0.055f, 0.075f, 0.065f};
+                }
                 c.r += v;
                 c.g += v;
                 Tile(r, x, y, c, map.At(x, y) == WorldTerrain::River ? 7 : 0);
@@ -659,6 +796,19 @@ private:
                     r.Ellipse(p, 9, 3, {0.27f, 0.30f, 0.22f, 0.32f});
                 }
             }
+        // Separate bank stubs leave a visible gap until the bridge has been repaired.
+        for (int x = 165; x <= 174; ++x)
+        {
+            if (!map.bridgeRepaired && x != 165 && x != 174)
+            {
+                continue;
+            }
+            if (Visible({float(x), 120}, 80))
+            {
+                r.Line(
+                    Project({x + 0.5f, 117}), Project({x + 0.5f, 124}), 2, {0.29f, 0.19f, 0.10f});
+            }
+        }
     }
 
     void Block(Renderer& r,
@@ -911,6 +1061,10 @@ private:
 
     void DrawEntrance(Renderer& r, int i)
     {
+        if (i >= 2)
+        {
+            return;
+        }
         Vec2 p = SharedWorldMap().regions[i], s = Project(p);
         r.Ellipse(s, 35, 17, {0.87f, 0.70f, 0.30f, 0.32f});
         if (i == 0)
@@ -964,19 +1118,20 @@ private:
         r.Text(28, 25, L"야생 지대", {0.92f, 0.85f, 0.63f}, 0.85f);
         auto mini = [](Vec2 p)
         {
-            return Vec2{129 + (p.x / WorldMap::Width - p.y / WorldMap::Height) * 104,
-                        65 + (p.x / WorldMap::Width + p.y / WorldMap::Height) * 61};
+            return Vec2{129 + ((p.x - 30) / 194 - (p.y - 24) / 196) * 104,
+                        65 + ((p.x - 30) / 194 + (p.y - 24) / 196) * 61};
         };
         const auto& map = SharedWorldMap();
-        r.Quad(mini({0, 0}),
-               mini({float(WorldMap::Width), 0}),
-               mini({float(WorldMap::Width), float(WorldMap::Height)}),
-               mini({0, float(WorldMap::Height)}),
+        r.Quad(mini({30, 24}),
+               mini({224, 24}),
+               mini({224, 220}),
+               mini({30, 220}),
                {0.035f, 0.05f, 0.045f});
         for (int y = 0; y < WorldMap::Height; y += 2)
             for (int x = 0; x < WorldMap::Width; x += 2)
             {
-                if (!m_Explored[y * WorldMap::Width + x])
+                if (!map.InPlayableArea({x + 0.5f, y + 0.5f}) ||
+                    !m_Explored[y * WorldMap::Width + x])
                     continue;
                 r.Quad(mini({float(x), float(y)}),
                        mini({x + 2.0f, float(y)}),
@@ -984,7 +1139,7 @@ private:
                        mini({float(x), y + 2.0f}),
                        WorldMap::Tint(map.At(x, y)));
             }
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < 2; ++i)
             if (m_Explored[int(map.regions[i].y) * WorldMap::Width + int(map.regions[i].x)])
                 r.Ellipse(mini(map.regions[i]), 3, 2, {0.97f, 0.76f, 0.31f});
         r.Ellipse(mini(position), 3, 3, {1, 1, 1});
@@ -995,6 +1150,36 @@ private:
             {
                 Vec2 marker = mini(c);
                 r.Rect(marker.x - 3, marker.y - 3, 6, 6, {0.45f, 0.85f, 0.8f});
+            }
+        }
+        if (map.bridgeQuest)
+        {
+            r.Rect(14, 212, 230, 100, {0.06f, 0.10f, 0.09f, 0.92f});
+            r.Text(28,
+                   224,
+                   map.bridgeRepaired ? L"다리 수리 완료" : L"다리 수리하기",
+                   {0.96f, 0.83f, 0.48f},
+                   0.85f);
+            r.Text(28,
+                   251,
+                   map.bridgeRepaired ? L"길을 따라 다음 지역으로 이동"
+                                      : L"통나무 " + std::to_wstring(map.timber) + L" / 3   로프 " +
+                                            std::to_wstring(map.rope) + L" / 2",
+                   Color(),
+                   0.7f);
+            if (!map.bridgeRepaired)
+            {
+                r.Text(28, 279, L"마을 · 폐허 · 주변 숲 탐사", {0.76f, 0.8f, 0.7f}, 0.65f);
+            }
+        }
+        if (!DialogueActive() && CanAct())
+        {
+            int target = NearbyQuestTarget();
+            if (target >= 0)
+            {
+                Vec2 hint = Project(QuestTargetPosition(target));
+                hint.y -= target < 2 ? 90 : 40;
+                DrawKeyIcon(r, hint, L"F");
             }
         }
         if (CurrentVillage() >= 0)
@@ -1072,9 +1257,10 @@ private:
                 L"'날이 저물기 전까지 지도에 표시된 곳까지 가려면 부지런히 달려야겠어.'"};
             static const wchar_t* combatLines[] = {
                 L"'이런, 야생 크리처야!'", L"'주변에 있는 쇠파이프와 돌덩이로 공격해야겠어.'"};
-            const wchar_t* line = m_Lesson == 1   ? dashLines[m_LessonPage]
-                                  : m_Lesson == 2 ? combatLines[m_LessonPage]
-                                                  : lines[m_IntroPage];
+            const wchar_t* line = m_Lesson == 1          ? dashLines[m_LessonPage]
+                                  : m_Lesson == 2        ? combatLines[m_LessonPage]
+                                  : !m_QuestLine.empty() ? m_QuestLine.c_str()
+                                                         : lines[m_IntroPage];
             auto rows = r.WrapText(line, m_Width - 136.0f, 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
                 r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
@@ -1112,6 +1298,23 @@ private:
                    0.9f,
                    true,
                    true);
+        }
+        if (m_Arrived)
+        {
+            r.Rect(0, 0, float(m_Width), float(m_Height), {0.02f, 0.035f, 0.03f, 0.96f});
+            r.Text(m_Width * 0.5f,
+                   m_Height * 0.45f,
+                   L"새로운 여정의 문턱",
+                   {0.94f, 0.83f, 0.58f},
+                   1.3f,
+                   true);
+            r.Text(m_Width * 0.5f,
+                   m_Height * 0.55f,
+                   L"챕터 2에 도착했습니다. 이번 이야기는 여기까지입니다.",
+                   Color(),
+                   0.85f,
+                   true);
+            r.Text(m_Width * 0.5f, m_Height * 0.64f, L"ESC로 메뉴 열기", Color(), 0.7f, true);
         }
     }
 

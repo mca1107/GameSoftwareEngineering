@@ -102,8 +102,12 @@ inline void DrawStoryMapFragment(
     {
         for (int xx = 0; xx < WorldMap::Width; ++xx)
         {
-            Vec2 a{xx / float(WorldMap::Width), yy / float(WorldMap::Height)};
-            Vec2 b{(xx + 1) / float(WorldMap::Width), (yy + 1) / float(WorldMap::Height)};
+            if (!map.InPlayableArea({xx + 0.5f, yy + 0.5f}))
+            {
+                continue;
+            }
+            Vec2 a{(xx - 20) / 840.0f, (yy - 10) / 460.0f};
+            Vec2 b{(xx - 19) / 840.0f, (yy - 9) / 460.0f};
             if (!StoryMapContains(polygon, a) || !StoryMapContains(polygon, b) ||
                 !StoryMapContains(polygon, {a.x, b.y}) || !StoryMapContains(polygon, {b.x, a.y}))
             {
@@ -125,12 +129,12 @@ inline void DrawStoryMapFragment(
                 color = {0.25f, 0.49f, 0.58f, 0.42f};
             }
             Vec2 p = project(a);
-            r.Rect(p.x, p.y, w / WorldMap::Width + 0.2f, h / WorldMap::Height + 0.2f, color);
+            r.Rect(p.x, p.y, w / 840 + 0.2f, h / 460 + 0.2f, color);
         }
     }
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < 2; ++i)
     {
-        Vec2 normalized{map.regions[i].x / WorldMap::Width, map.regions[i].y / WorldMap::Height};
+        Vec2 normalized{(map.regions[i].x - 20) / 840, (map.regions[i].y - 10) / 460};
         if (!StoryMapContains(polygon, normalized))
         {
             continue;
@@ -193,9 +197,8 @@ inline void DrawStoryMapFragment(
         auto terrain = [&](float px, float py)
         {
             Vec2 anchor = map.regions[0];
-            return Vec2{anchor.x / WorldMap::Width + (0.022f + py * 0.0044f - 0.11f) * 0.45f,
-                        anchor.y / WorldMap::Height +
-                            (0.055f + (42 - px) * 0.006f - 0.18f) * 0.45f};
+            return Vec2{(anchor.x - 20) / 840 + (0.022f + py * 0.0044f - 0.11f) * 0.45f,
+                        (anchor.y - 10) / 460 + (0.055f + (42 - px) * 0.006f - 0.18f) * 0.45f};
         };
         auto wash = [&](Vec2 p, float rx, float ry, Color color)
         {

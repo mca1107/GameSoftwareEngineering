@@ -5,15 +5,13 @@
 
 int main()
 {
-    static_assert(WorldMap::Width * WorldMap::Height == 160 * 112 * 4, "Four times the field area");
+    static_assert(WorldMap::Width == 480 && WorldMap::Height == 336, "Stored world dimensions");
     // Keep the expanded map and test buffers off the default Windows stack.
     static WorldMap map;
     for (unsigned seed = 0; seed < 256; ++seed)
     {
         map.Generate(seed);
         assert(map.regions[0].x < WorldMap::Width / 4 && map.regions[0].y < WorldMap::Height / 2);
-        assert(map.regions[7].x < WorldMap::Width / 4 && map.regions[7].y < WorldMap::Height / 2);
-        assert(WorldMap::Distance(map.regions[0], map.regions[7]) < 64);
         static std::array<bool, WorldMap::Width * WorldMap::Height> reached;
         reached.fill(false);
         std::queue<int> pending;
@@ -42,10 +40,16 @@ int main()
                 }
             }
         }
-        for (Vec2 p : map.regions)
+        for (Vec2 p : {map.regions[0],
+                       map.villages[0].center,
+                       map.villages[1].center,
+                       map.ruinReward,
+                       map.logs[0],
+                       map.logs[1]})
         {
             assert(reached[int(p.y) * WorldMap::Width + int(p.x)]);
         }
+        assert(!reached[int(map.regions[1].y) * WorldMap::Width + int(map.regions[1].x)]);
         bool pine = false, round = false, open = false, closed = false, outsideTree = false;
         for (const auto& object : map.objects)
         {
