@@ -50,6 +50,7 @@ public:
         int village = -1;
         int residentModel = 0;
         bool walking = false;
+        bool questGiver = false;
         int facing = 4;
         bool bear = false;
         Vec2 wanderTarget;
@@ -91,7 +92,14 @@ public:
                                             : L"없음";
         result.attack = stats.attack;
         result.defense = stats.defense;
-        result.items = {{ammo, medicine, scrap, 0, 0, creatureHide}};
+        result.items = {{ammo,
+                         medicine,
+                         scrap,
+                         0,
+                         0,
+                         creatureHide,
+                         SharedWorldMap().timber,
+                         SharedWorldMap().rope}};
         result.mapPieces = Journey().mapPieces;
         result.showSampleEffect = false;
         result.skillsUnlocked[0] = Journey().dashUnlocked;
@@ -326,7 +334,7 @@ public:
             if (u->kind == Kind::Resident)
             {
                 u->walking = false;
-                if (WorldMap::Distance(player, u->home) < 45)
+                if (!u->questGiver && WorldMap::Distance(player, u->home) < 45)
                 {
                     Vec2 before = u->LocalPosition();
                     float angle = std::floor(time / 5.0f) * 2.399963f + u->home.x;
@@ -622,11 +630,16 @@ private:
             const auto& village = map.villages[i];
             for (int n = 0; n < village.residents; ++n)
             {
-                Vec2 p{village.center.x - 21 + (n % 10) * 4.5f,
-                       village.center.y + (n < 10 ? -1.0f : 3.5f)};
+                Vec2 p{village.center.x - 8 + n * 4.0f, village.center.y + (n < 10 ? -1.0f : 3.5f)};
                 Unit& npc = Add(Kind::Resident, p);
                 // Five young adults (A/B), two elders (C/D), three children (E/F).
-                npc.residentModel = n < 5 ? (n + i) % 2 : n < 7 ? 2 + n - 5 : 4 + (n - 7 + i) % 2;
+                npc.residentModel = i == 0 ? (n < 2    ? n
+                                              : n == 2 ? 2
+                                                       : n + 1)
+                                           : (n == 0  ? 0
+                                              : n < 4 ? 2 + n % 2
+                                                      : 4);
+                npc.questGiver = n == 0;
                 npc.village = i;
             }
         }

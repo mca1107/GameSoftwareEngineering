@@ -19,7 +19,7 @@ struct InventoryStatus
     std::array<bool, 4> skillsUnlocked{{false, false, false, false}};
     bool showSampleEffect = true;
     // Stones, medicine, scrap, preserved food, household supplies, creature hide.
-    std::array<int, 6> items{};
+    std::array<int, 8> items{};
     unsigned mapPieces = 0;
 };
 
@@ -55,11 +55,15 @@ inline void DrawInventoryPanel(Renderer& r,
     r.Text(gridLeft, top + 18, L"인벤토리", {0.78f, 0.83f, 0.72f});
     int hovered = -1;
     static const wchar_t* names[] = {
-        L"돌", L"회복약", L"고철", L"보존식", L"생필품", L"크리처 가죽"};
+        L"돌", L"회복약", L"고철", L"보존식", L"생필품", L"크리처 가죽", L"통나무", L"로프"};
     for (int slot = 0; slot < 30; ++slot)
     {
         // First twenty slots are ordinary items; the last ten are story-only.
-        int i = slot < 3 ? slot : slot == 3 ? 5 : (slot >= 20 && slot < 22 ? slot - 17 : -1);
+        int i = slot < 3    ? slot
+                : slot == 3 ? 5
+                : slot == 4 ? 6
+                : slot == 5 ? 7
+                            : (slot >= 20 && slot < 22 ? slot - 17 : -1);
         float x = gridLeft + (slot % 5) * (cell + 8);
         float y = gridTop + (slot / 5) * (cell + 8) + (slot >= 20 ? 20 : 0);
         bool occupied = i >= 0 && i < static_cast<int>(status.items.size()) && status.items[i] > 0;
@@ -115,6 +119,22 @@ inline void DrawInventoryPanel(Renderer& r,
             r.Rect(cx - 13 * s, cy - 15 * s, 26 * s, 30 * s, {0.78f, 0.71f, 0.53f});
             r.Line({cx - 9 * s, cy + 8 * s}, {cx, cy - 3 * s}, 2 * s, {0.36f, 0.32f, 0.23f});
             r.Line({cx, cy - 3 * s}, {cx + 8 * s, cy - 9 * s}, 2 * s, {0.36f, 0.32f, 0.23f});
+        }
+        if (i == 6)
+        {
+            r.Line({cx - 15 * s, cy + 5 * s},
+                   {cx + 14 * s, cy - 5 * s},
+                   14 * s,
+                   {0.45f, 0.28f, 0.12f});
+            r.Ellipse({cx + 14 * s, cy - 5 * s}, 5 * s, 7 * s, {0.76f, 0.57f, 0.3f});
+        }
+        else if (i == 7)
+        {
+            for (int loop = 0; loop < 3; ++loop)
+            {
+                r.Ellipse({cx, cy + loop * 4 * s}, 14 * s, 6 * s, {0.74f, 0.62f, 0.39f});
+                r.Ellipse({cx, cy + loop * 4 * s}, 9 * s, 3 * s, theme.slot);
+            }
         }
         std::wstring count = std::to_wstring(status.items[i]);
         r.Text(x + cell * 0.5f, y + cell - 13, count, {1, 0.93f, 0.7f}, 1, true, true);
