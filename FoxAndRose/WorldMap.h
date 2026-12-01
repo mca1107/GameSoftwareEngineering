@@ -6,6 +6,7 @@
 #include <random>
 #include <vector>
 #include <string>
+#include <utility>
 
 enum class WorldTerrain
 {
@@ -68,12 +69,11 @@ struct WorldMap
 
     static const wchar_t* VillageTitle(int index)
     {
-        static const wchar_t* names[] = {
-            L"물안개 마을", L"녹음 마을", L"높은벽 마을", L"돌바람 마을", L"상자골 마을"};
-        return index >= 0 && index < 5 ? names[index] : L"야생 지대";
+        static const wchar_t* names[] = {L"솔그늘 마을", L"물버들 마을"};
+        return index >= 0 && index < 2 ? names[index] : L"야생 지대";
     }
 
-    std::array<Village, 5> villages;
+    std::array<Village, 2> villages;
     static constexpr int Width = 480;
     static constexpr int Height = 336;
     static constexpr int BucketSize = 8;
@@ -85,6 +85,56 @@ struct WorldMap
     std::array<std::vector<int>, Columns * Rows> buckets;
     std::vector<Vec2> lootSites;
     unsigned seed = 0;
+
+    Vec2 bridge{170, 120}, ruinReward{127, 154};
+    std::array<Vec2, 2> logs{};
+    std::array<bool, 5> rewards{};
+    bool bridgeQuest = false, bridgeRepaired = false;
+    int timber = 0, rope = 0;
+
+    bool InPlayableArea(Vec2 p, float radius = 0) const
+    {
+        return p.x >= 30 + radius && p.x <= 224 - radius && p.y >= 24 + radius &&
+               p.y <= 220 - radius &&
+               (p.x <= 174 - radius || (p.y >= 108 + radius && p.y <= 132 - radius));
+    }
+
+    bool CollectBridgeMaterial(int source)
+    {
+        if (source < 0 || source >= int(rewards.size()) || rewards[source])
+        {
+            return false;
+        }
+        rewards[source] = true;
+        if (source == 0 || source >= 3)
+        {
+            ++timber;
+        }
+        else
+        {
+            ++rope;
+        }
+        return true;
+    }
+
+    bool RepairBridge()
+    {
+        if (!bridgeQuest || bridgeRepaired || timber < 3 || rope < 2)
+        {
+            return false;
+        }
+        timber -= 3;
+        rope -= 2;
+        bridgeRepaired = true;
+        for (int y = 117; y <= 123; ++y)
+        {
+            for (int x = 165; x <= 174; ++x)
+            {
+                tiles[y * Width + x] = WorldTerrain::Bridge;
+            }
+        }
+        return true;
+    }
 
     WorldMap()
     {
@@ -119,6 +169,10 @@ struct WorldMap
 
     bool Walkable(Vec2 p, float radius = 0) const
     {
+        if (!InPlayableArea(p, radius))
+        {
+            return false;
+        }
         if (p.x < 1 + radius || p.y < 1 + radius || p.x >= Width - 1 - radius ||
             p.y >= Height - 1 - radius)
             return false;
@@ -264,22 +318,12 @@ struct WorldMap
             return int(random() % 9) - 4;
         };
         tiles.fill(WorldTerrain::Meadow);
-        const Vec2 centers[] = {{115, 175}, {215, 265}, {340, 175}, {390, 40}, {65, 255}};
-        const char* names[] = {
-            "물안개 마을", "녹음 마을", "높은벽 마을", "돌바람 마을", "상자골 마을"};
-        const char* moods[] = {"강과 다리가 있는 물가 마을",
-                               "나무가 많은 숲 마을",
-                               "높은 건물이 모인 마을",
-                               "바위와 낮은 집이 있는 마을",
-                               "물자와 상자가 모인 교역 마을"};
-        for (int i = 0; i < 5; ++i)
-        {
-            villages[i] = {{centers[i].x + jitter(), centers[i].y + jitter()},
-                           names[i],
-                           moods[i],
-                           5 + int(random() % 6),
-                           10};
-        }
+        bridgeQuest = bridgeRepaired = false;
+        timber = rope = 0;
+        rewards.fill(false);
+        villages[0] = {{70, 55}, "솔그늘 마을", "침엽수 숲에 둘러싸인 마을", 5, 5};
+        villages[1] = {{130, 188}, "물버들 마을", "강가에 자리 잡은 마을", 5, 5};
+        logs = {{{110.5f + jitter(), 88.5f + jitter()}, {97.5f + jitter(), 151.5f + jitter()}}};
         objects.clear();
         lootSites.clear();
         for (auto& bucket : buckets)
@@ -297,6 +341,8 @@ struct WorldMap
             p.x = p.x * 1.5f + jitter();
             p.y = p.y * 1.5f + jitter();
         }
+        regions[0] = {70.5f, 120.5f};
+        regions[1] = {211.5f, 120.5f};
         for (int row = 0; row < Height / 21; ++row)
             for (int col = 0; col < Width / 19; ++col)
             {
@@ -351,6 +397,29 @@ struct WorldMap
                     road(x + dx, yy);
                 }
             }
+        }
+        auto connect = [&](Vec2 from, Vec2 to)
+        {
+            int steps = int(Distance(from, to) * 2) + 1;
+            for (int i = 0; i <= steps; ++i)
+            {
+                float t = float(i) / steps;
+                int x = int(from.x + (to.x - from.x) * t);
+                int y = int(from.y + (to.y - from.y) * t);
+                for (int dy = -3; dy <= 3; ++dy)
+                {
+                    for (int dx = -3; dx <= 3; ++dx)
+                    {
+                        road(x + dx, y + dy);
+                    }
+                }
+            }
+        };
+        Vec2 junction{105, 120};
+        connect(regions[0], regions[1]);
+        for (Vec2 target : {villages[0].center, villages[1].center, ruinReward, logs[0], logs[1]})
+        {
+            connect(junction, target);
         }
         // Buildings occupy separate lots; their door approaches remain free.
         std::vector<Vec2> lots;
@@ -428,11 +497,82 @@ struct WorldMap
         homePart({{home.x - 7, home.y + 2}, FieldShape::Wall, 0.3f, 4, 1.3f, 5, true});
         homePart({{home.x - 7, home.y + 6}, FieldShape::Wall, 5, 0.3f, 0.7f, 6, true});
         homePart({{home.x - 6, home.y + 4}, FieldShape::Crates, 0.8f, 0.8f, 0.8f, 7, true});
+        // Clear guaranteed approaches after scenery generation, before Actor references exist.
+        std::vector<std::pair<Vec2, Vec2>> routes;
+        routes.push_back({regions[0], regions[1]});
+        for (Vec2 target : {villages[0].center, villages[1].center, ruinReward, logs[0], logs[1]})
+        {
+            Vec2 corner{105, target.y};
+            routes.push_back({junction, corner});
+            routes.push_back({corner, target});
+        }
+        for (const auto& route : routes)
+        {
+            connect(route.first, route.second);
+            float left = (std::min)(route.first.x, route.second.x) - 3;
+            float right = (std::max)(route.first.x, route.second.x) + 3;
+            float top = (std::min)(route.first.y, route.second.y) - 3;
+            float bottom = (std::max)(route.first.y, route.second.y) + 3;
+            objects.erase(std::remove_if(objects.begin(),
+                                         objects.end(),
+                                         [&](const FieldObject& o)
+                                         {
+                                             return o.p.x < right && o.p.x + o.w > left &&
+                                                    o.p.y < bottom && o.p.y + o.d > top;
+                                         }),
+                          objects.end());
+        }
+        for (auto& bucket : buckets)
+        {
+            bucket.clear();
+        }
+        for (int i = 0; i < int(objects.size()); ++i)
+        {
+            const auto& p = objects[i].p;
+            buckets[int(p.y) / BucketSize * Columns + int(p.x) / BucketSize].push_back(i);
+        }
+        for (auto& village : villages)
+        {
+            village.buildings = 0;
+            for (const auto& object : objects)
+            {
+                if (object.shape == FieldShape::Building &&
+                    std::abs(object.p.x - village.center.x) <= VillageHalfSize &&
+                    std::abs(object.p.y - village.center.y) <= VillageHalfSize)
+                {
+                    ++village.buildings;
+                }
+            }
+        }
+        // An unbroken river spans the entire accessible region: no side crossing.
+        for (int y = 0; y < Height; ++y)
+        {
+            for (int x = 165; x <= 174; ++x)
+            {
+                tiles[y * Width + x] = WorldTerrain::River;
+            }
+        }
+        for (int y = 117; y <= 123; ++y)
+        {
+            tiles[y * Width + 165] = WorldTerrain::Bridge;
+            tiles[y * Width + 174] = WorldTerrain::Bridge;
+        }
+        // A collapsed facade with its salvage spot outside, not an enterable dungeon.
+        Add({{121, 145}, FieldShape::Wall, 12, 0.6f, 3.2f, 43, true});
+        Add({{121, 145.6f}, FieldShape::Wall, 0.6f, 6, 1.4f, 44, true});
+        Add({{130, 147}, FieldShape::Rubble, 3, 3, 0.4f, 45, false});
+        lootSites.erase(std::remove_if(lootSites.begin(),
+                                       lootSites.end(),
+                                       [&](Vec2 p)
+                                       {
+                                           return !Walkable(p, 0.28f);
+                                       }),
+                        lootSites.end());
     }
 
     void BuildVillages()
     {
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < int(villages.size()); ++i)
         {
             const auto& village = villages[i];
             Vec2 c = village.center;
@@ -441,7 +581,7 @@ struct WorldMap
                 for (int x = int(c.x) - 27; x <= int(c.x) + 27; ++x)
                 {
                     WorldTerrain terrain = WorldTerrain::Meadow;
-                    if (i == 0 && y >= c.y - 8 && y <= c.y - 5)
+                    if (i == 1 && y >= c.y - 8 && y <= c.y - 5)
                     {
                         terrain = WorldTerrain::River;
                     }
@@ -460,7 +600,7 @@ struct WorldMap
                 float height = i == 2 ? 10.0f + house % 3 * 2 : 4.0f + house % 3;
                 Add({p, FieldShape::Building, 7, 7, height, unsigned(i * 10 + house), true});
             }
-            for (int j = 0; j < (i == 1 ? 24 : 10); ++j)
+            for (int j = 0; j < (i == 0 ? 24 : 10); ++j)
             {
                 float x = c.x - 25 + (j % 12) * 4.3f;
                 if (std::abs(x - c.x) < 4)

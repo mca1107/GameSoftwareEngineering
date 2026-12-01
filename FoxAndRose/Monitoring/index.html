@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -141,7 +141,7 @@ function renderDetails(data) {
         if (!p.available) {
             player.replaceChildren(card("플레이어", ["게임 시작 전입니다."]));
         } else {
-            const items = ["돌", "회복약", "고철", "식료품(보존식)", "생필품", "크리처 가죽"];
+            const items = ["돌", "회복약", "고철", "식료품(보존식)", "생필품", "크리처 가죽", "통나무", "로프"];
             const sheet = card("스테이터스", []);
             sheet.classList.add("status-sheet");
             const levelRow = text("div", "", "status-row");
@@ -178,7 +178,7 @@ function renderDetails(data) {
             if (p.effects && p.effects !== "없음") effects.append(statusIcon("◇", p.effects));
             if (effects.childElementCount) sheet.append(text("h3", "적용 효과", "inventory-section"), effects);
             const inventory = card("소지 아이템", []);
-            for (const [title, indices] of [["일반 아이템", [0, 1, 2, 5]], ["특수 아이템 · 스토리", [3, 4]]]) {
+            for (const [title, indices] of [["일반 아이템", [0, 1, 2, 5, 6, 7]], ["특수 아이템 · 스토리", [3, 4]]]) {
                 inventory.append(text("h3", title, "inventory-section"));
                 const list = text("ul", "", "inventory-list");
                 for (const i of indices) {
