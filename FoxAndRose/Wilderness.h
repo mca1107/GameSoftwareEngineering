@@ -308,7 +308,7 @@ public:
                 break;
             }
         }
-        if (m_Combat.Attack(position, target, ranged))
+        if (m_Combat.knockbackTime <= 0 && m_Combat.Attack(position, target, ranged))
         {
             if (ranged)
             {
@@ -406,7 +406,7 @@ public:
         }
         float x = (keys['d'] ? 1.0f : 0) - (keys['a'] ? 1.0f : 0);
         float y = (keys['s'] ? 1.0f : 0) - (keys['w'] ? 1.0f : 0);
-        moving = x != 0 || y != 0;
+        moving = (x != 0 || y != 0) && m_Combat.knockbackTime <= 0;
         m_Running = moving && keys[16] && Journey().dashUnlocked && stamina.CanSprint();
         if (moving)
         {
@@ -1304,7 +1304,9 @@ private:
                     facing,
                     moving ? 1 + int(time * (m_Running ? 13 : 9)) % 7 : 0,
                     false,
-                    Color(),
+                    m_Combat.invulnerable > 0 && int(time * 12) % 2 == 0
+                        ? Color(1, 0.78f, 0.65f, 0.45f)
+                        : Color(),
                     m_Running);
         m_Combat.DrawWeapon(r, p, m_Scale / 28);
     }
