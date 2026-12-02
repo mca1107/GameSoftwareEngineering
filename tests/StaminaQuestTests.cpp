@@ -21,15 +21,18 @@ int main()
     QuestJournal journal;
     assert(journal.Others().empty());
     map.bridgeQuest = true;
-    assert(journal.Others().size() == 4);
-    QuestJournal::Layout layout(1280, 800);
-    journal.Mouse(1280, 800, int(layout.x + layout.w - 75), int(layout.listY + 35), 0);
-    assert(journal.tracked == 1);
-    auto others = journal.Others();
-    assert(others.front() == 0);
+    assert(journal.Others().empty());
+    assert(journal.Accepted(0) && !journal.Accepted(1));
     map.CollectBridgeMaterial(0);
-    journal.Refresh();
-    assert(journal.tracked == 0);
+    map.CollectBridgeMaterial(1);
+    assert(journal.Condition(0) == L"통나무 1/3 · 로프 1/2");
+    for (int source : {2, 3, 4})
+    {
+        map.CollectBridgeMaterial(source);
+    }
+    assert(journal.Condition(0) == L"다리로 이동해 수리하기");
+    assert(map.RepairBridge());
+    assert(journal.Condition(0) == L"완료");
     for (const auto& object : map.objects)
     {
         for (int y = int(object.p.y); y < int(std::ceil(object.p.y + object.d)); ++y)
