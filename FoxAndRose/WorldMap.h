@@ -65,7 +65,7 @@ struct WorldMap
         int buildings = 0, residents = 0;
     };
 
-    static constexpr float VillageHalfSize = 27;
+    static constexpr float VillageHalfSize = 10;
 
     static const wchar_t* VillageTitle(int index)
     {
@@ -409,12 +409,13 @@ struct WorldMap
             Vec2 c = villages[i].center;
             for (int house = 0; house < 5; ++house)
             {
-                Vec2 p{c.x - 22 + (house % 4) * 12.0f, c.y + (house < 4 ? -16 : 10)};
+                static const Vec2 offsets[] = {{-8, -7}, {-2, -7}, {4, -7}, {-8, 4}, {4, 4}};
+                Vec2 p{c.x + offsets[house].x, c.y + offsets[house].y};
                 safeAdd({p,
                          FieldShape::Building,
-                         7,
-                         7,
-                         4.0f + house % 3,
+                         3.5f,
+                         3.5f,
+                         2.8f + (house % 3) * 0.35f,
                          unsigned(i * 10 + house),
                          true});
             }
