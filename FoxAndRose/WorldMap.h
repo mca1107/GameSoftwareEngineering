@@ -561,6 +561,35 @@ struct WorldMap
         Add({{121, 145}, FieldShape::Wall, 12, 0.6f, 3.2f, 43, true});
         Add({{121, 145.6f}, FieldShape::Wall, 0.6f, 6, 1.4f, 44, true});
         Add({{130, 147}, FieldShape::Rubble, 3, 3, 0.4f, 45, false});
+        // River carving happens after scenery placement; remove every overlapping footprint.
+        objects.erase(
+            std::remove_if(
+                objects.begin(),
+                objects.end(),
+                [&](const FieldObject& o)
+                {
+                    for (int y = int(std::floor(o.p.y)); y < int(std::ceil(o.p.y + o.d)); ++y)
+                    {
+                        for (int x = int(std::floor(o.p.x)); x < int(std::ceil(o.p.x + o.w)); ++x)
+                        {
+                            if (At(x, y) == WorldTerrain::River || At(x, y) == WorldTerrain::Bridge)
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                    return false;
+                }),
+            objects.end());
+        for (auto& bucket : buckets)
+        {
+            bucket.clear();
+        }
+        for (int i = 0; i < int(objects.size()); ++i)
+        {
+            const auto p = objects[i].p;
+            buckets[int(p.y) / BucketSize * Columns + int(p.x) / BucketSize].push_back(i);
+        }
         lootSites.erase(std::remove_if(lootSites.begin(),
                                        lootSites.end(),
                                        [&](Vec2 p)

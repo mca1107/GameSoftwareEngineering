@@ -168,6 +168,7 @@
   <ItemGroup>
     <ClInclude Include="MonitoringServer.h" />
     <ClInclude Include="MonitoringState.h" />
+    <ClInclude Include="QuestJournal.h" />
     <ClInclude Include="WorldMap.h" />
     <ClInclude Include="FieldCombat.h" />
     <ClInclude Include="Wilderness.h" />

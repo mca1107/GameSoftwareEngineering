@@ -70,21 +70,14 @@ inline void DrawGoalIcon(Renderer& r, Vec2 p, GoalIcon icon)
                {p.x + 11, p.y - 5},
                {p.x, p.y + 1},
                {0.43f, 0.32f, 0.12f});
-        r.Quad({p.x - 11, p.y - 5},
-               {p.x, p.y + 1},
-               {p.x, p.y + 15},
-               {p.x - 11, p.y + 9},
-               gold);
+        r.Quad({p.x - 11, p.y - 5}, {p.x, p.y + 1}, {p.x, p.y + 15}, {p.x - 11, p.y + 9}, gold);
         r.Quad({p.x, p.y + 1},
                {p.x + 11, p.y - 5},
                {p.x + 11, p.y + 9},
                {p.x, p.y + 15},
                {0.83f, 0.61f, 0.23f});
-        r.Quad({p.x - 11, p.y - 5},
-               {p.x, p.y - 10},
-               {p.x - 6, p.y - 16},
-               {p.x - 18, p.y - 10},
-               gold);
+        r.Quad(
+            {p.x - 11, p.y - 5}, {p.x, p.y - 10}, {p.x - 6, p.y - 16}, {p.x - 18, p.y - 10}, gold);
         r.Quad(
             {p.x, p.y - 10}, {p.x + 11, p.y - 5}, {p.x + 18, p.y - 10}, {p.x + 6, p.y - 16}, gold);
     }
@@ -97,8 +90,12 @@ inline void DrawGoalIcon(Renderer& r, Vec2 p, GoalIcon icon)
 }
 
 // The contour follows the screen inset and detours around occupied HUD corners.
-inline Vec2 PlaceGuideIcon(
-    float width, float height, Vec2 target, bool hasHp, const std::vector<Vec2>& occupied)
+inline Vec2 PlaceGuideIcon(float width,
+                           float height,
+                           Vec2 target,
+                           bool hasHp,
+                           const std::vector<Vec2>& occupied,
+                           float leftHudBottom = 262)
 {
     constexpr float inset = 34;
     std::vector<Vec2> contour{{272, inset}};
@@ -114,8 +111,8 @@ inline Vec2 PlaceGuideIcon(
     }
     contour.push_back({width - inset, height - inset});
     contour.push_back({inset, height - inset});
-    contour.push_back({inset, 262});
-    contour.push_back({272, 262});
+    contour.push_back({inset, leftHudBottom});
+    contour.push_back({272, leftHudBottom});
     Vec2 center{width * 0.5f, height * 0.5f};
     Vec2 direction{target.x - center.x, target.y - center.y};
     float best = 1e30f;

@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -165,7 +165,7 @@ function renderDetails(data) {
                 '<path d="M13 24h22M24 13v22" stroke="currentColor" stroke-width="6"/>'
             ];
             p.skills.forEach((open, i) => {
-                const description = (i === 0 ? "대쉬\nShift를 누르고 이동하면 이동 속도 1.5배" : "스킬" + (i + 1)) + (open ? "" : "\n잠김");
+                const description = (i === 0 ? "대쉬\nShift를 누르고 이동하면 스태미나를 소모해 이동 속도 1.5배" : "스킬" + (i + 1)) + (open ? "" : "\n잠김");
                 const icon = statusIcon("", description, !open);
                 const artwork = document.createElement("span");
                 artwork.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" fill="currentColor" aria-hidden="true">' + paths[i] + '</svg>';

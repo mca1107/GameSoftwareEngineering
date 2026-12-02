@@ -29,7 +29,8 @@ enum class Screen
     Main,
     Playing,
     Paused,
-    Inventory
+    Inventory,
+    Quest
 };
 Screen screen = Screen::Main;
 BookMenu bookMenu;
@@ -190,6 +191,10 @@ void Display()
             DrawInventoryPanel(
                 *renderer, width, height, CurrentStatus(), mouseX, mouseY, inventoryView);
         }
+        if (screen == Screen::Quest && wilderness)
+        {
+            wilderness->journal.Draw(*renderer, width, height);
+        }
         if (screen == Screen::Paused)
         {
             renderer->Rect(0,
@@ -243,6 +248,23 @@ void KeyDown(unsigned char key, int, int)
         return;
     }
     keys[key] = true;
+    if (key == 'q' && (screen == Screen::Playing || screen == Screen::Quest) && wilderness)
+    {
+        if (screen == Screen::Playing && ((!chapter1 && wilderness->DialogueActive()) ||
+                                          (chapter1 && chapter1->DialogueActive())))
+        {
+            return;
+        }
+        screen = screen == Screen::Quest ? Screen::Playing : Screen::Quest;
+        ResetInput();
+        keys['q'] = true;
+        return;
+    }
+    if (key == 'v' && screen == Screen::Playing && !chapter1 && wilderness)
+    {
+        wilderness->journal.guidance = !wilderness->journal.guidance;
+        return;
+    }
     if (key == 'e' && (screen == Screen::Playing || screen == Screen::Inventory))
     {
         if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness &&
@@ -278,7 +300,7 @@ void KeyDown(unsigned char key, int, int)
     }
     if (key == 27)
     {
-        if (screen == Screen::Inventory)
+        if (screen == Screen::Inventory || screen == Screen::Quest)
         {
             // Inventory and its map remain open on ESC.
             return;
@@ -351,6 +373,11 @@ void Mouse(int button, int state, int x, int y)
     mouseY = y;
     if (state != GLUT_DOWN)
     {
+        return;
+    }
+    if (screen == Screen::Quest && wilderness)
+    {
+        wilderness->journal.Mouse(width, height, x, y, button);
         return;
     }
     if (screen == Screen::Inventory)
@@ -442,6 +469,15 @@ void Mouse(int button, int state, int x, int y)
     {
         chapter1->AdvanceDialogue();
         ResetInput();
+    }
+}
+
+void MouseWheel(int, int direction, int x, int y)
+{
+    if (screen == Screen::Quest && wilderness)
+    {
+        wilderness->journal.Mouse(width, height, x, y, direction > 0 ? 3 : 4);
+        glutPostRedisplay();
     }
 }
 
@@ -665,6 +701,7 @@ int main(int argc, char** argv)
     glutKeyboardFunc(KeyDown);
     glutKeyboardUpFunc(KeyUp);
     glutMouseFunc(Mouse);
+    glutMouseWheelFunc(MouseWheel);
     glutPassiveMotionFunc(MouseMove);
     glutMotionFunc(MouseMove);
     glutCloseFunc(Close);

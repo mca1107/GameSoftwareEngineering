@@ -69,10 +69,12 @@ void main()
         }
         else if (v_Material == 7)
         {
-            float ripple = sin(uv.x * 25.0 + uv.y * 19.0 - u_Time * 3.0);
-            float shimmer = noise(uv * 14.0 + vec2(u_Time * 0.35, -u_Time * 0.2));
-            base = vec3(0.09, 0.24, 0.27) + vec3(0.1, 0.2, 0.17) * (ripple * 0.5 + 0.5) * shimmer;
-            base += vec3(0.28, 0.38, 0.3) * pow(max(0.0, ripple), 12.0);
+            vec2 flow = uv * 0.19 + vec2(u_Time * 0.025, -u_Time * 0.055);
+            float depth = noise(uv * 0.11);
+            float ripple = sin(uv.x * 2.3 + uv.y * 1.7 - u_Time * 1.4 + noise(flow) * 3.0);
+            float shimmer = smoothstep(0.72, 1.0, ripple * 0.5 + 0.5) * noise(flow * 3.0);
+            base = mix(vec3(0.17, 0.36, 0.39), vec3(0.27, 0.48, 0.48), depth);
+            base += vec3(0.11, 0.16, 0.14) * shimmer;
         }
         else if (v_Material == 8)
         {
