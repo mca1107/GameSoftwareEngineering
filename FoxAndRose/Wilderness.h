@@ -1095,14 +1095,16 @@ private:
 
     void DrawObject(Renderer& r, const FieldObject& o)
     {
-        const char* resource = o.shape == FieldShape::Pine        ? "Pine"
-                               : o.shape == FieldShape::RoundTree ? "RoundTree"
-                               : o.shape == FieldShape::Boulder || o.shape == FieldShape::Rubble
-                                   ? "Rock"
-                               : o.shape == FieldShape::Grass  ? "Grass"
-                               : o.shape == FieldShape::Crates ? "Crate"
-                               : o.shape == FieldShape::Floor  ? "Floor"
-                                                               : nullptr;
+        const char* resource =
+            o.shape == FieldShape::Building
+                ? Architecture(SharedWorldMap().NearVillage(o.p), o.variation).name
+            : o.shape == FieldShape::Pine                                     ? "Pine"
+            : o.shape == FieldShape::RoundTree                                ? "RoundTree"
+            : o.shape == FieldShape::Boulder || o.shape == FieldShape::Rubble ? "Rock"
+            : o.shape == FieldShape::Grass                                    ? "Grass"
+            : o.shape == FieldShape::Crates                                   ? "Crate"
+            : o.shape == FieldShape::Floor                                    ? "Floor"
+                                                                              : nullptr;
         if (resource)
         {
             bool tree = o.shape == FieldShape::Pine || o.shape == FieldShape::RoundTree;
