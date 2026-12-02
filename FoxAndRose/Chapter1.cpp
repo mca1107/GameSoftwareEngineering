@@ -29,6 +29,36 @@ float Distance(Vec2 a, Vec2 b)
     return std::sqrt(x * x + y * y);
 }
 
+const Chapter1ModelSize* ChapterModel(int kind, float width, float depth, unsigned variant = 0)
+{
+    const bool turned = depth > width;
+    const char* crates[] = {"Chapter1/Crate_Light_Intact",
+                            kind == 16 ? "Chapter1/Crate_Brown_Intact"
+                                       : "Chapter1/Crate_Brown_Damaged",
+                            "Chapter1/Crate_Dark_Intact"};
+    const char* name =
+        kind == 0
+            ? (turned ? "Chapter1/Concrete_Wall_Panel_Turned" : "Chapter1/Concrete_Wall_Panel")
+        : kind == 7 ? (turned ? "Chapter1/Fence_Panel_Turned" : "Chapter1/Fence_Panel")
+        : kind == 8 ? "Chapter1/Chapter1_Sealed_Building"
+        : kind == 9 ? (turned ? "Chapter1/Crate_Pile_Turned" : "Chapter1/Crate_Pile")
+        : kind == 4 || kind == 16 ? crates[variant % 3]
+        : kind == 10              ? "Chapter1/Camp_Cot"
+        : kind == 11              ? (width >= 1 ? "Chapter1/Dining_Table" : "Chapter1/Dining_Chair")
+        : kind == 12              ? "Chapter1/Campfire"
+        : kind == 13 ? (turned ? "Chapter1/Timber_Barricade_Turned" : "Chapter1/Timber_Barricade")
+        : kind == 14 ? "Chapter1/Weapon_Rack"
+                     : nullptr;
+    for (const auto& model : Chapter1ModelSizes)
+    {
+        if (name && std::strcmp(name, model.name) == 0)
+        {
+            return &model;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
 
 Chapter1::~Chapter1()
@@ -87,24 +117,57 @@ void Chapter1::PlaySoundCue()
 
 void Chapter1::AddBox(float x, float y, float w, float d, float h, Color c, bool solid, int kind)
 {
-    // Split long walls into contiguous panels for local occlusion ordering.
-    if (kind == 0 && ((w > 1 && d <= 0.4f) || (d > 1 && w <= 0.4f)))
+    // Tile complete panels at one scale instead of stretching their narrow axis.
+    const auto* model = ChapterModel(kind, w, d);
+    if ((kind == 0 || kind == 7) && model)
     {
         bool horizontal = w > d;
         float length = horizontal ? w : d;
-        for (float offset = 0; offset < length; offset += 1)
+        const float nativeLength = horizontal ? model->w : model->d;
+        const float maxScale = h / (model->h * GroundScale);
+        // Overlap projecting feet/caps; the authored structural span is 3 m.
+        const float stride = 3.0f;
+        const int count = (std::max)(1,
+                                     1 + static_cast<int>(std::ceil(
+                                             (length / maxScale - nativeLength) / stride)));
+        const float scale = length / (nativeLength + stride * (count - 1));
+        const float panelW = model->w * scale, panelD = model->d * scale;
+        for (int i = 0; i < count; ++i)
         {
-            float segment = (std::min)(1.0f, length - offset);
-            m_Boxes.push_back({x + (horizontal ? offset : 0),
-                               y + (horizontal ? 0 : offset),
-                               horizontal ? segment : w,
-                               horizontal ? d : segment,
-                               h,
+            const float offset = stride * scale * i;
+            m_Boxes.push_back({x + (horizontal ? offset : (w - panelW) * 0.5f),
+                               y + (horizontal ? (d - panelD) * 0.5f : offset),
+                               panelW,
+                               panelD,
+                               model->h * scale * GroundScale,
                                c,
                                solid,
                                kind});
         }
         return;
+    }
+    if (model)
+    {
+        float scale = (std::min)(w / model->w, d / model->d);
+        if (kind == 13)
+        {
+            scale = w > d ? w / model->w : d / model->d;
+        }
+        if (kind != 16)
+        {
+            scale = (std::min)(scale, h / (model->h * GroundScale));
+        }
+        const float layerHeight = model->h * scale * GroundScale;
+        const int layers =
+            kind == 16 ? (std::max)(1, static_cast<int>(std::ceil(h / layerHeight))) : 1;
+        if (kind == 13)
+        {
+            x += (w - model->w * scale) * 0.5f;
+            y += (d - model->d * scale) * 0.5f;
+        }
+        w = model->w * scale;
+        d = model->d * scale;
+        h = layerHeight * layers;
     }
     m_Boxes.push_back({x, y, w, d, h, c, solid, kind});
 }
@@ -146,8 +209,7 @@ Chapter1::Chapter1()
         const auto& wall = Chapter1BaseWalls[i];
         AddBox(wall.x, wall.y, wall.w, wall.d, wall.h, concrete, true, 100 + static_cast<int>(i));
     }
-    AddBox(2, 30, 3, 0.8f, 0.8f, crates, true, 9);
-    AddBox(8, 30, 1, 1.2f, 0.8f, crates, true, 4);
+    AddBox(4.15f, 30.1f, 1.3f, 2.8f, 1.2f, crates, true, 9);
     // Eastern food store: west entrance and a southeast exit toward the speaker.
     AddBox(31, 1, 10, 0.4f, 2.2f, concrete);
     AddBox(40.6f, 1.4f, 0.4f, 27.6f, 2.2f, concrete);
@@ -156,6 +218,25 @@ Chapter1::Chapter1()
     AddBox(31, 28.6f, 7, 0.4f, 1.1f, concrete);
     auto pile = [&](float x, float y, int columns, int rows, float minimumHeight)
     {
+        if (minimumHeight > 2)
+        {
+            // Tall concealment uses stacked intact crates, never stretched crate geometry.
+            for (int row = 0; row < rows; ++row)
+            {
+                for (int column = 0; column < columns; ++column)
+                {
+                    AddBox(x + column,
+                           y + row * 0.9f,
+                           0.96f,
+                           0.86f,
+                           minimumHeight + ((row + column) % 3) * 0.35f,
+                           crates,
+                           true,
+                           16);
+                }
+            }
+            return;
+        }
         for (int row = 0; row < rows; row += 3)
         {
             for (int column = 0; column < columns; column += 3)
@@ -182,21 +263,20 @@ Chapter1::Chapter1()
     pile(32, 30, 2, 9, 3.0f);
     pile(34, 35, 3, 4, 2.8f);
     // Furniture is kept along the walls, leaving the east doorway and quest targets clear.
-    AddBox(2, 36.3f, 1.9f, 1.1f, 0.7f, crates, true, 10);
-    AddBox(5, 36.3f, 1.9f, 1.1f, 0.7f, crates, true, 10);
-    AddBox(7.8f, 31.8f, 1.7f, 1.0f, 0.85f, crates, true, 11);
-    AddBox(8.3f, 33.2f, 0.55f, 0.55f, 1.1f, crates, true, 11);
-    AddBox(2, 32, 1, 1, 0.9f, crates, true, 4);
-    AddBox(6, 30, 1.2f, 0.8f, 1.4f, crates, true, 14);
-    AddBox(8.4f, 36.5f, 0.9f, 0.9f, 0.3f, crates, true, 12);
+    AddBox(4.3f, 36.8f, 1.9f, 1.1f, 0.85f, crates, true, 10);
+    AddBox(7, 36.8f, 1.9f, 1.1f, 0.85f, crates, true, 10);
+    AddBox(8.3f, 30.8f, 1.7f, 1.0f, 1.05f, crates, true, 11);
+    AddBox(8.8f, 32.3f, 0.55f, 0.55f, 1.2f, crates, true, 11);
+    AddBox(6.4f, 30.1f, 1.2f, 0.8f, 1.6f, crates, true, 14);
+    AddBox(9.4f, 37.2f, 0.9f, 0.9f, 0.3f, crates, true, 12);
     AddBox(12, 29, 0.35f, 2.5f, 1.1f, crates, true, 13);
     AddBox(2, 27.5f, 3, 0.35f, 1.0f, crates, true, 13);
     AddBox(6.2f, 27.5f, 2.4f, 0.35f, 0.9f, crates, true, 13);
     AddBox(12, 36.5f, 0.35f, 2, 1.2f, crates, true, 13);
     AddBox(13.5f, 32, 2.5f, 0.35f, 1.0f, crates, true, 13);
-    // Leave a 1.35 m opening between the two entrance barricades.
-    AddBox(10.6f, 33, 0.4f, 0.55f, 0.9f, crates, true, 13);
-    AddBox(10.6f, 34.9f, 0.4f, 0.6f, 1.0f, crates, true, 13);
+    // Full-proportion barricades flank the doorway instead of filling its opening.
+    AddBox(11.6f, 31.5f, 0.4f, 1.5f, 1.0f, crates, true, 13);
+    AddBox(11.6f, 35.5f, 0.4f, 1.5f, 1.0f, crates, true, 13);
     m_Creatures.push_back({{19, 4}, {19, 4}, 0, 0, false});
     m_Creatures.push_back({{22, 4}, {22, 4}, 2, 0, false});
     BuildEnclosures();
@@ -395,13 +475,19 @@ void Chapter1::UpdateCamera(float dt)
     Vec2 target = m_Player;
     if (m_Dialogue == Dialogue::Observation)
     {
+        m_CameraReturning = true;
         target = {(m_Observation.left + m_Observation.right) * 0.5f,
                   (m_Observation.top + m_Observation.bottom) * 0.5f};
     }
     // Frame-rate-independent easing also runs while dialogue pauses player input.
-    const float blend = 1 - std::exp(-5 * dt);
+    const float speed = m_CameraReturning ? 2.5f : 5.0f;
+    const float blend = 1 - std::exp(-speed * dt);
     m_Camera.x += (target.x - m_Camera.x) * blend;
     m_Camera.y += (target.y - m_Camera.y) * blend;
+    if (m_Dialogue != Dialogue::Observation && Distance(m_Camera, m_Player) < 0.05f)
+    {
+        m_CameraReturning = false;
+    }
 }
 
 bool Chapter1::PlantClear(const Plant& plant) const
@@ -409,7 +495,10 @@ bool Chapter1::PlantClear(const Plant& plant) const
     const Vec2 p{plant.x, plant.y};
     // Include the entire leaf canopy, not just its root or the player collider.
     const float radius = plant.size / GroundScale + 0.15f;
-    if (p.x + radius > 0.7f && p.x - radius < 11.3f && p.y + radius > 28.7f && p.y - radius < 39.3f)
+    if (p.x + radius > Chapter1BaseFloor.x &&
+        p.x - radius < Chapter1BaseFloor.x + Chapter1BaseFloor.w &&
+        p.y + radius > Chapter1BaseFloor.y &&
+        p.y - radius < Chapter1BaseFloor.y + Chapter1BaseFloor.d)
     {
         return false;
     }
@@ -473,22 +562,43 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     if (center.x < -600 || center.x > m_Width + 600 || center.y < -600 || center.y > m_Height + 600)
         return;
     const unsigned variant = static_cast<unsigned>(b.x * 11 + b.y * 7) % 3;
-    const char* crateNames[] = {"Chapter1/Crate_Light_Intact",
-                                "Chapter1/Crate_Brown_Damaged",
-                                "Chapter1/Crate_Dark_Intact"};
-    const char* resource =
-        b.kind >= 100  ? Chapter1BaseWalls[b.kind - 100].name
-        : b.kind == 8  ? "Chapter1/Chapter1_Sealed_Building"
-        : b.kind == 9  ? (b.d > b.w ? "Chapter1/Crate_Pile_Turned" : "Chapter1/Crate_Pile")
-        : b.kind == 4  ? crateNames[variant]
-        : b.kind == 10 ? "Chapter1/Camp_Cot"
-        : b.kind == 11 ? (b.w >= 1 ? "Chapter1/Dining_Table" : "Chapter1/Dining_Chair")
-        : b.kind == 12 ? "Chapter1/Campfire"
-        : b.kind == 14 ? "Chapter1/Weapon_Rack"
-        : b.kind == 0  ? "Wall"
-        : b.kind == 1  ? "Crate"
-        : b.kind == 2  ? "Roof"
-                       : nullptr;
+    const auto* model = ChapterModel(b.kind, b.w, b.d, variant);
+    const char* resource = b.kind >= 100 ? Chapter1BaseWalls[b.kind - 100].name
+                           : model       ? model->name
+                           : b.kind == 1 ? "Crate"
+                           : b.kind == 2 ? "Roof"
+                                         : nullptr;
+    if (model)
+    {
+        const float scale = (std::min)(b.w / model->w, b.d / model->d);
+        const float modelHeight = model->h * scale * GroundScale;
+        if (b.kind == 16)
+        {
+            const int layers = (std::max)(1, static_cast<int>(std::lround(b.h / modelHeight)));
+            bool drawn = false;
+            for (int layer = 0; layer < layers; ++layer)
+            {
+                drawn = r.ResourceMesh(resource,
+                                       Project(b.x, b.y, layer * modelHeight),
+                                       model->w * scale * GroundScale * m_Scale,
+                                       model->d * scale * GroundScale * m_Scale,
+                                       modelHeight * m_Scale) ||
+                        drawn;
+            }
+            if (drawn)
+            {
+                return;
+            }
+        }
+        else
+        {
+            // Also preserve proportions for temporary quest-item boxes outside m_Boxes.
+            const float fit = (std::min)(scale, b.h / (model->h * GroundScale));
+            b.w = model->w * fit;
+            b.d = model->d * fit;
+            b.h = model->h * fit * GroundScale;
+        }
+    }
     if (resource && r.ResourceMesh(resource,
                                    Project(b.x, b.y, z),
                                    b.w * GroundScale * m_Scale,

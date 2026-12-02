@@ -1,0 +1,155 @@
+{
+  "Building": {
+    "loose_vertices_removed": 0,
+    "duplicate_faces_removed": 0,
+    "degenerate_faces_removed": 0,
+    "mesh_count": 146,
+    "floating_surface_patches_replaced": 138
+  },
+  "Base": {
+    "loose_vertices_removed": 0,
+    "duplicate_faces_removed": 0,
+    "degenerate_faces_removed": 0,
+    "mesh_count": 81
+  },
+  "Furniture_and_Crates": {
+    "loose_vertices_removed": 0,
+    "duplicate_faces_removed": 0,
+    "degenerate_faces_removed": 0,
+    "mesh_count": 47
+  },
+  "Defensive_Props": {
+    "loose_vertices_removed": 0,
+    "duplicate_faces_removed": 0,
+    "degenerate_faces_removed": 0,
+    "mesh_count": 9
+  },
+  "glb_reimport_checks": [
+    {
+      "asset": "Base_Open_Shell",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Camp_Cot",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Campfire",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Chapter1_Base_Furnished",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Chapter1_Sealed_Building",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Concrete_Wall_Panel",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Brown_Broken",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Brown_Damaged",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Brown_Intact",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Dark_Broken",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Dark_Damaged",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Dark_Intact",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Light_Broken",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Light_Damaged",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Light_Intact",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Crate_Pile",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Dining_Chair",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Dining_Table",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Fence_Panel",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Timber_Barricade",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    },
+    {
+      "asset": "Weapon_Rack",
+      "import_ok": true,
+      "finite_coordinates": true,
+      "degenerate_triangles": 0
+    }
+  ]
+}

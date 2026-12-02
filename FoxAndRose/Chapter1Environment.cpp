@@ -20,16 +20,11 @@ void Chapter1::BuildEnclosures()
     const Color concrete{0.32f, 0.38f, 0.34f}, metal{0.4f, 0.5f, 0.46f};
     AddBox(17, 1, 7, 0.3f, 1.8f, concrete);
     // Transparent west and south faces match the L-shaped observation fence.
-    for (int i = 0; i < 7; ++i)
-    {
-        AddBox(17, 1.0f + i, 0.15f, 1, 1.7f, metal, true, 7);
-        AddBox(17.0f + i, 7.85f, 1, 0.15f, 1.7f, metal, true, 7);
-    }
-    // The adjacent solid building seals the east face.
-    for (int i = 0; i < 10; ++i)
-    {
-        AddBox(31, 29.0f + i, 0.15f, 1, 1.7f, metal, true, 7);
-    }
+    AddBox(17, 1, 0.15f, 7, 1.7f, metal, true, 7);
+    AddBox(17, 7.85f, 7, 0.15f, 1.7f, metal, true, 7);
+    // Seal the east side even when the neighboring building has a smaller footprint.
+    AddBox(23.85f, 1, 0.15f, 7, 1.7f, metal, true, 7);
+    AddBox(31, 29, 0.15f, 10, 1.7f, metal, true, 7);
 }
 
 void Chapter1::UpdateCreatures(float dt)

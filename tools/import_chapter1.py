@@ -7,6 +7,7 @@ import json
 import struct
 import numpy as np
 from import_resources import Glb, ROOT
+from chapter1_geometry import geometry
 
 
 def clip(poly, axis, boundary, above):
@@ -31,6 +32,7 @@ def triangles(poly):
 def main():
     entries = []
     panels = []
+    models = []
 
     def append(name, mesh):
         mesh = np.array(mesh).reshape(-1, 7).copy()
@@ -50,24 +52,25 @@ def main():
         if name in ('Base_Open_Shell', 'Chapter1_Base_Furnished'):
             continue
         glb = Glb('Chapter1_Kit/' + name)
-        mesh = glb.geometry(select=lambda n: name != 'Campfire' or 'Flame' not in n)
+        mesh = geometry(glb, select=lambda n: name != 'Campfire' or 'Flame' not in n)
         if name == 'Camp_Cot':
             mesh[:, [0, 1]] = mesh[:, [1, 0]]
         mesh[:, 2] -= mesh[:, 2].min()
-        append('Chapter1/' + name, mesh)
-        if name == 'Crate_Pile':
-            mesh[:, [0, 1]] = mesh[:, [1, 0]]
-            append('Chapter1/Crate_Pile_Turned', mesh)
+        bounds = append('Chapter1/' + name, mesh)
+        models.append(('Chapter1/' + name, bounds[2:]))
+        if name in ('Crate_Pile', 'Concrete_Wall_Panel', 'Fence_Panel', 'Timber_Barricade'):
+            x = mesh[:, 0].copy()
+            mesh[:, 0], mesh[:, 1] = mesh[:, 1], -x
+            bounds = append('Chapter1/' + name + '_Turned', mesh)
+            models.append(('Chapter1/' + name + '_Turned', bounds[2:]))
 
-    mesh = Glb('Chapter1_Kit/Base_Open_Shell').geometry()
-    # Front doorway faces east; retain the existing 1..11 / 29..39 shelter area.
+    mesh = geometry(Glb('Chapter1_Kit/Base_Open_Shell'))
+    # One uniform world scale. The native 2 m doorway becomes y=33..35.5.
+    # Shift furniture to fit the shell rather than stretching the original shell.
     x, y = mesh[:, 0].copy(), mesh[:, 1].copy()
-    mesh[:, 0] = 1 + (y + 3) * (10 / 6)
-    # Preserve the quest doorway (y=33..35.5), not the example's wider opening.
-    mesh[:, 1] = np.where(x < -1.4, 29 + (x + 4) * (4 / 2.6),
-                         np.where(x > 1.4, 35.5 + (x - 1.4) * (3.5 / 2.6),
-                                  33 + (x + 1.4) * (2.5 / 2.8)))
-    mesh[:, 2] -= 0.21
+    mesh[:, 0] = 11 + (y - 3) * 1.25
+    mesh[:, 1] = 34.25 + x * 1.25
+    mesh[:, 2] = (mesh[:, 2] - 0.21) * 1.25 * 1.2
     ground, walls = [], []
     for tri in mesh.reshape(-1, 3, 7):
         ground.extend(triangles(clip(tri, 2, 0.07, False)))
@@ -108,6 +111,10 @@ def main():
     header += 'static const Chapter1ShellPart Chapter1BaseFloor = ' + entry('Chapter1/Base_Floor', floor_bounds) + ';\n'
     header += 'static const Chapter1ShellPart Chapter1BaseWalls[] = {\n'
     header += ''.join('    ' + entry(name, bounds) + ',\n' for name, bounds in panels)
+    header += '};\n'
+    header += 'struct Chapter1ModelSize\n{\n    const char* name;\n    float w, d, h;\n};\n'
+    header += 'static const Chapter1ModelSize Chapter1ModelSizes[] = {\n'
+    header += ''.join('    ' + entry(name, bounds) + ',\n' for name, bounds in models)
     header += '};\n'
     (ROOT.parents[1] / 'Chapter1Models.h').write_text(header, encoding='utf-8')
     print(f'{len(entries)} meshes, {len(panels)} wall panels, {(ROOT / "chapter1.far").stat().st_size} bytes')
