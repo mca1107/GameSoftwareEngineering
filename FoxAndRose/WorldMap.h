@@ -86,7 +86,7 @@ struct WorldMap
     std::vector<Vec2> lootSites;
     unsigned seed = 0;
 
-    Vec2 bridge{170, 120}, ruinReward{127, 154};
+    Vec2 bridge{170, 120}, ruinReward{55, 294};
     std::array<Vec2, 2> logs{};
     std::array<bool, 5> rewards{};
     bool bridgeQuest = false, bridgeRepaired = false;
@@ -95,8 +95,8 @@ struct WorldMap
     bool InPlayableArea(Vec2 p, float radius = 0) const
     {
         return p.x >= 30 + radius && p.x <= 224 - radius && p.y >= 24 + radius &&
-               p.y <= 220 - radius &&
-               (p.x <= 174 - radius || (p.y >= 108 + radius && p.y <= 132 - radius));
+               p.y <= 300 - radius &&
+               (p.x <= 174 - radius || (p.y >= 75 + radius && p.y <= 135 - radius));
     }
 
     bool CollectBridgeMaterial(int source)
@@ -138,7 +138,7 @@ struct WorldMap
 
     WorldMap()
     {
-        Generate(std::random_device{}());
+        Generate(0);
     }
 
     static float Distance(Vec2 a, Vec2 b)
@@ -309,286 +309,177 @@ struct WorldMap
         lootSites.push_back({p.x + 9.375f, p.y + 9.375f});
     }
 
-    void Generate(unsigned value)
+    // The parameter is retained for callers/tests; geography and population seed are fixed.
+    void Generate(unsigned)
     {
-        seed = value;
-        std::mt19937 random(seed);
-        auto jitter = [&]()
-        {
-            return int(random() % 9) - 4;
-        };
-        tiles.fill(WorldTerrain::Meadow);
+        seed = 20261202;
         bridgeQuest = bridgeRepaired = false;
         timber = rope = 0;
         rewards.fill(false);
-        villages[0] = {{70, 55}, "솔그늘 마을", "침엽수 숲에 둘러싸인 마을", 5, 5};
-        villages[1] = {{130, 188}, "물버들 마을", "강가에 자리 잡은 마을", 5, 5};
-        logs = {{{110.5f + jitter(), 88.5f + jitter()}, {97.5f + jitter(), 151.5f + jitter()}}};
+        tiles.fill(WorldTerrain::Meadow);
         objects.clear();
         lootSites.clear();
         for (auto& bucket : buckets)
+        {
             bucket.clear();
-        regions = {{{31.5f, 33.5f},
-                    {107.5f, 37.5f},
-                    {199.5f, 39.5f},
-                    {281.5f, 55.5f},
-                    {265.5f, 175.5f},
-                    {177.5f, 171.5f},
-                    {87.5f, 175.5f},
-                    {59.5f, 73.5f}}};
-        for (auto& p : regions)
-        {
-            p.x = p.x * 1.5f + jitter();
-            p.y = p.y * 1.5f + jitter();
         }
-        regions[0] = {70.5f, 120.5f};
-        regions[1] = {211.5f, 120.5f};
-        for (int row = 0; row < Height / 21; ++row)
-            for (int col = 0; col < Width / 19; ++col)
+        villages[0] = {{65, 55}, "솔그늘 마을", "북서쪽 숲에 둘러싸인 마을", 5, 5};
+        villages[1] = {{125, 255}, "물버들 마을", "남쪽 강변의 마을", 5, 5};
+        regions = {{{90.5f, 120.5f},
+                    {211.5f, 90.5f},
+                    {300, 40},
+                    {340, 40},
+                    {380, 40},
+                    {300, 280},
+                    {340, 280},
+                    {380, 280}}};
+        logs = {{{110.5f, 60.5f}, {70.5f, 180.5f}}};
+        auto paint = [&](int left, int top, int right, int bottom, WorldTerrain terrain)
+        {
+            for (int y = top; y <= bottom; ++y)
             {
-                Vec2 center{col * 19.0f + 10 + jitter(), row * 21.0f + 10 + jitter()};
-                WorldTerrain kind = (col + row * 3) % 5 == 0 ? WorldTerrain::Ruin
-                                                             : (random() % 2 ? WorldTerrain::Forest
-                                                                             : WorldTerrain::Rock);
-                float radius = 7.0f + random() % 7;
-                for (int y = (std::max)(1, int(center.y - radius));
-                     y < (std::min)(Height - 1, int(center.y + radius));
-                     ++y)
-                    for (int x = (std::max)(1, int(center.x - radius));
-                         x < (std::min)(Width - 1, int(center.x + radius));
-                         ++x)
-                        if (Distance({x + 0.5f, y + 0.5f}, center) < radius)
-                            tiles[y * Width + x] = kind;
+                for (int x = left; x <= right; ++x)
+                {
+                    tiles[y * Width + x] = terrain;
+                }
             }
-        float phase = (random() % 628) * 0.01f;
-        for (int y = 1; y < Height - 1; ++y)
+        };
+        paint(100, 24, 116, 74, WorldTerrain::Forest);
+        paint(30, 90, 75, 106, WorldTerrain::Forest);
+        paint(65, 150, 74, 209, WorldTerrain::Forest);
+        paint(30, 264, 78, 276, WorldTerrain::Forest);
+        paint(93, 117, 164, 123, WorldTerrain::Road);
+        paint(175, 117, 200, 123, WorldTerrain::Road);
+        paint(196, 88, 200, 120, WorldTerrain::Road);
+        paint(198, 88, 214, 93, WorldTerrain::Road);
+        paint(165, 0, 174, Height - 1, WorldTerrain::River);
+        paint(30, 210, 164, 222, WorldTerrain::River);
+        paint(40, 210, 48, 222, WorldTerrain::Bridge);
+        paint(165, 117, 165, 123, WorldTerrain::Bridge);
+        paint(174, 117, 174, 123, WorldTerrain::Bridge);
+
+        // Keep quiet footpaths open without painting extra roads on the story map.
+        const std::vector<std::pair<Vec2, Vec2>> paths = {{{90, 120}, {95, 120}},
+                                                          {{95, 120}, {95, 55}},
+                                                          {{95, 55}, {65, 55}},
+                                                          {{95, 60}, {110.5f, 60.5f}},
+                                                          {{90, 120}, {90, 180}},
+                                                          {{90, 180}, {70.5f, 180.5f}},
+                                                          {{90, 120}, {44, 120}},
+                                                          {{44, 120}, {44, 294}},
+                                                          {{44, 255}, {125, 255}},
+                                                          {{44, 294}, {55, 294}}};
+        auto nearPath = [&](Vec2 p)
         {
-            int riverX = int(Width * 0.47f + 20 * std::sin(y * 0.032f + phase));
-            for (int x = riverX - 3; x <= riverX + 3; ++x)
-                tiles[y * Width + x] = WorldTerrain::River;
-        }
-        auto road = [&](int x, int y)
+            for (const auto& path : paths)
+            {
+                Vec2 d{path.second.x - path.first.x, path.second.y - path.first.y};
+                float length = d.x * d.x + d.y * d.y;
+                float t = length > 0
+                              ? ((p.x - path.first.x) * d.x + (p.y - path.first.y) * d.y) / length
+                              : 0;
+                t = (std::max)(0.0f, (std::min)(1.0f, t));
+                if (Distance(p, {path.first.x + d.x * t, path.first.y + d.y * t}) < 3)
+                {
+                    return true;
+                }
+            }
+            return false;
+        };
+        auto safeAdd = [&](FieldObject o)
         {
-            if (x <= 0 || y <= 0 || x >= Width - 1 || y >= Height - 1)
+            if (!InPlayableArea(o.p) || !InPlayableArea({o.p.x + o.w, o.p.y + o.d}))
+            {
                 return;
-            auto& t = tiles[y * Width + x];
-            t = t == WorldTerrain::River ? WorldTerrain::Bridge : WorldTerrain::Road;
-        };
-        for (int x = 2; x < Width - 2; ++x)
-            for (int dy = -1; dy <= 1; ++dy)
-                road(x, Height / 2 + dy);
-        for (Vec2 p : regions)
-        {
-            int x = int(p.x), y = int(p.y);
-            for (int yy = (std::min)(y, Height / 2); yy <= (std::max)(y, Height / 2); ++yy)
-                for (int dx = -1; dx <= 1; ++dx)
-                    road(x + dx, yy);
-            for (int dy = -3; dy <= 3; ++dy)
-                for (int dx = -3; dx <= 3; ++dx)
-                    road(x + dx, y + dy);
-        }
-        for (const auto& village : villages)
-        {
-            int x = int(village.center.x), y = int(village.center.y);
-            for (int yy = (std::min)(y, Height / 2); yy <= (std::max)(y, Height / 2); ++yy)
-            {
-                for (int dx = -2; dx <= 2; ++dx)
-                {
-                    road(x + dx, yy);
-                }
             }
-        }
-        auto connect = [&](Vec2 from, Vec2 to)
-        {
-            int steps = int(Distance(from, to) * 2) + 1;
-            for (int i = 0; i <= steps; ++i)
+            for (int y = int(o.p.y); y < int(std::ceil(o.p.y + o.d)); ++y)
             {
-                float t = float(i) / steps;
-                int x = int(from.x + (to.x - from.x) * t);
-                int y = int(from.y + (to.y - from.y) * t);
-                for (int dy = -3; dy <= 3; ++dy)
+                for (int x = int(o.p.x); x < int(std::ceil(o.p.x + o.w)); ++x)
                 {
-                    for (int dx = -3; dx <= 3; ++dx)
+                    if (At(x, y) == WorldTerrain::River || At(x, y) == WorldTerrain::Bridge)
                     {
-                        road(x + dx, y + dy);
+                        return;
                     }
                 }
             }
-        };
-        Vec2 junction{105, 120};
-        connect(regions[0], regions[1]);
-        for (Vec2 target : {villages[0].center, villages[1].center, ruinReward, logs[0], logs[1]})
-        {
-            connect(junction, target);
-        }
-        // Buildings occupy separate lots; their door approaches remain free.
-        std::vector<Vec2> lots;
-        for (int y = 4; y < Height - 29; y += 28)
-            for (int x = 4; x < Width - 29; x += 28)
-            {
-                bool ruin = At(x + 2, y + 2) == WorldTerrain::Ruin;
-                if (Reserved(float(x), float(y), 24, 27) ||
-                    (ruin ? random() % 5 == 0 : random() % 24 != 0))
-                    continue;
-                lots.push_back({float(x), float(y)});
-                Building(lots.back(), random() % 3 != 0, random());
-            }
-        for (int y = 2; y < Height - 2; y += 2)
-            for (int x = 2; x < Width - 2; x += 2)
-            {
-                Vec2 p{x + 0.15f + (random() % 40) * 0.01f, y + 0.15f + (random() % 40) * 0.01f};
-                if (Reserved(p.x, p.y))
-                    continue;
-                bool inLot = false;
-                for (Vec2 lot : lots)
-                    if (p.x > lot.x - 1 && p.x < lot.x + 25 && p.y > lot.y - 1 && p.y < lot.y + 28)
-                    {
-                        inLot = true;
-                        break;
-                    }
-                if (inLot)
-                    continue;
-                auto t = At(x, y);
-                unsigned roll = random() % 100, v = random();
-                int trees = t == WorldTerrain::Forest ? 72 : 12;
-                int rocks = t == WorldTerrain::Rock ? 55 : 8;
-                if (roll < unsigned(trees))
-                    Add({p,
-                         v % 2 ? FieldShape::Pine : FieldShape::RoundTree,
-                         0.6f,
-                         0.6f,
-                         4.0f + (v % 8) * 0.12f,
-                         v,
-                         true});
-                else if (roll < unsigned(trees + rocks))
-                    Add({p, FieldShape::Boulder, 1.1f, 1.1f, 0.85f + (v % 4) * 0.3f, v, true});
-                else if (roll > 94)
-                {
-                    Add({p, FieldShape::Crates, 1.0f, 1.0f, 0.75f, v, true});
-                    lootSites.push_back({p.x + 1.4f, p.y + 0.5f});
-                }
-                else
-                    Add({p,
-                         v % 3 ? FieldShape::Grass : FieldShape::Rubble,
-                         0.7f,
-                         0.7f,
-                         0.15f,
-                         v,
-                         false});
-            }
-        BuildVillages();
-        // A small, recognizable southern shelter, northern pen and eastern warehouse.
-        Vec2 home = regions[0];
-        auto homePart = [&](FieldObject o)
-        {
-            if (o.shape != FieldShape::Crates)
-            {
-                o.w *= 3.6f;
-                o.d *= 3.6f;
-                o.h *= 3.6f;
-            }
-            o.p = {home.x + (o.p.x - home.x) * 3.6f, home.y + (o.p.y - home.y) * 3.6f};
             Add(o);
         };
-        homePart({{home.x - 7, home.y - 7}, FieldShape::Building, 2.5f, 3, 2.5f, 1, true});
-        homePart({{home.x - 2, home.y - 8}, FieldShape::Building, 2.5f, 3, 3.4f, 2, true});
-        homePart({{home.x + 5, home.y - 8}, FieldShape::Building, 3, 7, 2.8f, 3, true});
-        homePart({{home.x - 7, home.y + 2}, FieldShape::Wall, 5, 0.3f, 1.3f, 4, true});
-        homePart({{home.x - 7, home.y + 2}, FieldShape::Wall, 0.3f, 4, 1.3f, 5, true});
-        homePart({{home.x - 7, home.y + 6}, FieldShape::Wall, 5, 0.3f, 0.7f, 6, true});
-        homePart({{home.x - 6, home.y + 4}, FieldShape::Crates, 0.8f, 0.8f, 0.8f, 7, true});
-        // Clear guaranteed approaches after scenery generation, before Actor references exist.
-        std::vector<std::pair<Vec2, Vec2>> routes;
-        routes.push_back({regions[0], regions[1]});
-        for (Vec2 target : {villages[0].center, villages[1].center, ruinReward, logs[0], logs[1]})
+        for (int i = 0; i < int(villages.size()); ++i)
         {
-            Vec2 corner{105, target.y};
-            routes.push_back({junction, corner});
-            routes.push_back({corner, target});
-        }
-        for (const auto& route : routes)
-        {
-            connect(route.first, route.second);
-            float left = (std::min)(route.first.x, route.second.x) - 3;
-            float right = (std::max)(route.first.x, route.second.x) + 3;
-            float top = (std::min)(route.first.y, route.second.y) - 3;
-            float bottom = (std::max)(route.first.y, route.second.y) + 3;
-            objects.erase(std::remove_if(objects.begin(),
-                                         objects.end(),
-                                         [&](const FieldObject& o)
-                                         {
-                                             return o.p.x < right && o.p.x + o.w > left &&
-                                                    o.p.y < bottom && o.p.y + o.d > top;
-                                         }),
-                          objects.end());
-        }
-        for (auto& bucket : buckets)
-        {
-            bucket.clear();
-        }
-        for (int i = 0; i < int(objects.size()); ++i)
-        {
-            const auto& p = objects[i].p;
-            buckets[int(p.y) / BucketSize * Columns + int(p.x) / BucketSize].push_back(i);
-        }
-        for (auto& village : villages)
-        {
-            village.buildings = 0;
-            for (const auto& object : objects)
+            Vec2 c = villages[i].center;
+            for (int house = 0; house < 5; ++house)
             {
-                if (object.shape == FieldShape::Building &&
-                    std::abs(object.p.x - village.center.x) <= VillageHalfSize &&
-                    std::abs(object.p.y - village.center.y) <= VillageHalfSize)
+                Vec2 p{c.x - 22 + (house % 4) * 12.0f, c.y + (house < 4 ? -16 : 10)};
+                safeAdd({p,
+                         FieldShape::Building,
+                         7,
+                         7,
+                         4.0f + house % 3,
+                         unsigned(i * 10 + house),
+                         true});
+            }
+        }
+        // Chapter 1 silhouette: a shelter, ruined buildings and a warehouse around the entrance.
+        safeAdd({{68, 110}, FieldShape::Building, 10, 7, 5, 31, true});
+        safeAdd({{82, 99}, FieldShape::Building, 8, 7, 7, 32, true});
+        safeAdd({{75, 130}, FieldShape::Wall, 12, 0.6f, 2, 33, true});
+        safeAdd({{75, 130}, FieldShape::Wall, 0.6f, 9, 2, 34, true});
+        safeAdd({{77, 134}, FieldShape::Crates, 2, 2, 1.4f, 35, true});
+        // The southern ruin's salvage interaction stays outside its facade.
+        safeAdd({{49, 280}, FieldShape::Floor, 15, 12, 0, 41, false});
+        safeAdd({{49, 280}, FieldShape::Wall, 15, 0.6f, 3.2f, 43, true});
+        safeAdd({{63, 280}, FieldShape::Wall, 0.6f, 10, 1.5f, 44, true});
+        safeAdd({{58, 284}, FieldShape::Rubble, 3, 3, 0.4f, 45, false});
+        for (int y = 26; y < 299; y += 2)
+        {
+            for (int x = 32; x < 223; x += 2)
+            {
+                Vec2 p{x + 0.3f, y + 0.3f};
+                unsigned v = unsigned(x * 73856093u) ^ unsigned(y * 19349663u);
+                v ^= v >> 13;
+                if (!InPlayableArea(p) || VillageAt(p) >= 0 || nearPath(p) ||
+                    Distance(p, regions[0]) < 18 || Distance(p, regions[1]) < 10 ||
+                    (x >= 47 && x <= 67 && y >= 278))
                 {
-                    ++village.buildings;
+                    continue;
+                }
+                auto terrain = At(x, y);
+                if (terrain == WorldTerrain::Road || terrain == WorldTerrain::Bridge ||
+                    terrain == WorldTerrain::River)
+                {
+                    continue;
+                }
+                unsigned roll = v % 100;
+                if (roll < (terrain == WorldTerrain::Forest ? 86u : 6u))
+                {
+                    safeAdd({p,
+                             v % 2 ? FieldShape::Pine : FieldShape::RoundTree,
+                             0.65f,
+                             0.65f,
+                             4.2f + v % 5 * 0.15f,
+                             v,
+                             true});
+                }
+                else if (roll < 13)
+                {
+                    safeAdd({p, FieldShape::Boulder, 1.0f, 1.0f, 0.8f + v % 3 * 0.25f, v, true});
+                }
+                else if (roll > 96)
+                {
+                    safeAdd({p, FieldShape::Crates, 0.8f, 0.8f, 0.7f, v, true});
+                    lootSites.push_back({p.x + 1.4f, p.y + 0.4f});
+                }
+                else if (roll % 3 == 0)
+                {
+                    safeAdd({p,
+                             v % 2 ? FieldShape::Grass : FieldShape::Rubble,
+                             0.7f,
+                             0.7f,
+                             0.15f,
+                             v,
+                             false});
                 }
             }
-        }
-        // An unbroken river spans the entire accessible region: no side crossing.
-        for (int y = 0; y < Height; ++y)
-        {
-            for (int x = 165; x <= 174; ++x)
-            {
-                tiles[y * Width + x] = WorldTerrain::River;
-            }
-        }
-        for (int y = 117; y <= 123; ++y)
-        {
-            tiles[y * Width + 165] = WorldTerrain::Bridge;
-            tiles[y * Width + 174] = WorldTerrain::Bridge;
-        }
-        // A collapsed facade with its salvage spot outside, not an enterable dungeon.
-        Add({{121, 145}, FieldShape::Wall, 12, 0.6f, 3.2f, 43, true});
-        Add({{121, 145.6f}, FieldShape::Wall, 0.6f, 6, 1.4f, 44, true});
-        Add({{130, 147}, FieldShape::Rubble, 3, 3, 0.4f, 45, false});
-        // River carving happens after scenery placement; remove every overlapping footprint.
-        objects.erase(
-            std::remove_if(
-                objects.begin(),
-                objects.end(),
-                [&](const FieldObject& o)
-                {
-                    for (int y = int(std::floor(o.p.y)); y < int(std::ceil(o.p.y + o.d)); ++y)
-                    {
-                        for (int x = int(std::floor(o.p.x)); x < int(std::ceil(o.p.x + o.w)); ++x)
-                        {
-                            if (At(x, y) == WorldTerrain::River || At(x, y) == WorldTerrain::Bridge)
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                    return false;
-                }),
-            objects.end());
-        for (auto& bucket : buckets)
-        {
-            bucket.clear();
-        }
-        for (int i = 0; i < int(objects.size()); ++i)
-        {
-            const auto p = objects[i].p;
-            buckets[int(p.y) / BucketSize * Columns + int(p.x) / BucketSize].push_back(i);
         }
         lootSites.erase(std::remove_if(lootSites.begin(),
                                        lootSites.end(),
@@ -597,53 +488,6 @@ struct WorldMap
                                            return !Walkable(p, 0.28f);
                                        }),
                         lootSites.end());
-    }
-
-    void BuildVillages()
-    {
-        for (int i = 0; i < int(villages.size()); ++i)
-        {
-            const auto& village = villages[i];
-            Vec2 c = village.center;
-            for (int y = int(c.y) - 27; y <= int(c.y) + 27; ++y)
-            {
-                for (int x = int(c.x) - 27; x <= int(c.x) + 27; ++x)
-                {
-                    WorldTerrain terrain = WorldTerrain::Meadow;
-                    if (i == 1 && y >= c.y - 8 && y <= c.y - 5)
-                    {
-                        terrain = WorldTerrain::River;
-                    }
-                    if (std::abs(x - c.x) <= 2 || std::abs(y - c.y) <= 2)
-                    {
-                        terrain = terrain == WorldTerrain::River ? WorldTerrain::Bridge
-                                                                 : WorldTerrain::Road;
-                    }
-                    tiles[y * Width + x] = terrain;
-                }
-            }
-            for (int house = 0; house < village.buildings; ++house)
-            {
-                const float offsets[] = {-26, -17, -8, 5, 15};
-                Vec2 p{c.x + offsets[house % 5], c.y + (house < 5 ? -22.0f : 14.0f)};
-                float height = i == 2 ? 10.0f + house % 3 * 2 : 4.0f + house % 3;
-                Add({p, FieldShape::Building, 7, 7, height, unsigned(i * 10 + house), true});
-            }
-            for (int j = 0; j < (i == 0 ? 24 : 10); ++j)
-            {
-                float x = c.x - 25 + (j % 12) * 4.3f;
-                if (std::abs(x - c.x) < 4)
-                {
-                    continue;
-                }
-                Vec2 p{x, c.y + (j < 12 ? 8.0f : -12.0f)};
-                FieldShape shape = i == 3   ? FieldShape::Boulder
-                                   : i == 4 ? FieldShape::Crates
-                                   : j % 2  ? FieldShape::Pine
-                                            : FieldShape::RoundTree;
-                Add({p, shape, 0.8f, 0.8f, i == 3 || i == 4 ? 1.2f : 4.5f, unsigned(j), true});
-            }
-        }
     }
 };
 

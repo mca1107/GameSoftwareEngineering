@@ -89,9 +89,7 @@ public:
         result.experience = stats.experience;
         result.maxHp = stats.maxHp;
         result.hp = stats.hp;
-        result.effects = stats.hp <= 0      ? L"행동 불가"
-                         : invulnerable > 0 ? L"일시 피해 보호"
-                                            : L"없음";
+        result.effects = stats.hp <= 0 ? L"행동 불가" : L"없음";
         result.attack = stats.attack;
         result.defense = stats.defense;
         result.items = {{ammo,
