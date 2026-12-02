@@ -24,7 +24,7 @@ public:
 
     void OpenChapters();
 
-    void Update(float dt);
+    Action Update(float dt);
     void Draw(Renderer& renderer, int width, int height, int mouseX, int mouseY) const;
     Action Click(int x, int y, int width, int height);
 
@@ -42,4 +42,6 @@ private:
     int m_Spread = 0;
     Motion m_Motion = Motion::Still;
     float m_Progress = 0;
+    bool m_EnterFirstChapter = false;
+    float m_OpenHold = 0;
 };

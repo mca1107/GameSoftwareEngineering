@@ -196,7 +196,8 @@ private:
     Actor& m_PlayerActor = m_Scene.Root().CreateChild<Actor>("Fox", Vec2{7, 35});
     Vec2& m_Player = m_PlayerActor.LocalPosition();
     Vec2 m_Camera{7, 35};
-    Actor& m_StorageActor = m_Scene.Root().CreateChild<Actor>("Storage", Vec2{4, 34});
+    bool m_CameraReturning = false;
+    Actor& m_StorageActor = m_Scene.Root().CreateChild<Actor>("Storage", Vec2{4.6f, 34});
     Actor& m_FoodActor = m_Scene.Root().CreateChild<Actor>("Food", Vec2{38, 5});
     Actor& m_SuppliesActor = m_Scene.Root().CreateChild<Actor>("Supplies", Vec2{4, 5});
     Vec2& m_Storage = m_StorageActor.LocalPosition();

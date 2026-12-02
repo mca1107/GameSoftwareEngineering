@@ -295,6 +295,10 @@ void Page(Renderer& r, int chapter, bool hover)
                PageHeight,
                {0.23f, 0.18f, 0.13f, (left ? i : 17 - i) * 0.009f});
     }
+    if (!Journey().Visited(chapter + 1))
+    {
+        return;
+    }
     const Chapter& data = Chapters[chapter];
     r.Text(180, 42, L"CHAPTER " + std::to_wstring(chapter + 1), {0.49f, 0.38f, 0.23f}, 0.85f, true);
     r.Text(180, 83, ChapterTitle(chapter + 1), Ink, 1.25f, true);
@@ -308,11 +312,6 @@ void Page(Renderer& r, int chapter, bool hover)
     Plant(r, 122, 344, 55, {0.39f, 0.48f, 0.34f});
     Plant(r, 242, 344, 38, {0.39f, 0.48f, 0.34f});
     Star(r, 184, 306, 11, Gold);
-    bool playable = Journey().Visited(chapter + 1);
-    if (!playable)
-    {
-        r.Rect(0, 28, PageWidth, 415, {0.94f, 0.90f, 0.78f, 0.78f});
-    }
     if (Journey().Visited(chapter + 1) && Journey().activeRegion == chapter + 1)
     {
         Bookmark(r, 304, 0, hover);
@@ -354,6 +353,8 @@ void BookMenu::Reset()
     m_Spread = 0;
     m_Motion = Motion::Still;
     m_Progress = 0;
+    m_EnterFirstChapter = false;
+    m_OpenHold = 0;
 }
 
 void BookMenu::OpenChapters()
@@ -363,18 +364,28 @@ void BookMenu::OpenChapters()
     m_Spread = m_Open ? (Journey().activeRegion - 1) / 2 : 0;
 }
 
-void BookMenu::Update(float dt)
+BookMenu::Action BookMenu::Update(float dt)
 {
     if (m_Motion == Motion::Still)
     {
-        return;
+        // Hold the fully opened, still-blank spread before recording the first visit.
+        if (m_EnterFirstChapter && m_Open)
+        {
+            m_OpenHold += (std::max)(0.0f, dt);
+            if (m_OpenHold >= 0.25f)
+            {
+                m_EnterFirstChapter = false;
+                return Action::Chapter1;
+            }
+        }
+        return Action::None;
     }
     float duration = m_Motion == Motion::Opening || m_Motion == Motion::Closing ? 0.85f : 0.65f;
     // Animation duration follows elapsed time, including frames slower than 20 FPS.
     m_Progress = (std::min)(1.0f, m_Progress + (std::max)(0.0f, dt) / duration);
     if (m_Progress < 1)
     {
-        return;
+        return Action::None;
     }
     if (m_Motion == Motion::Opening)
     {
@@ -390,11 +401,12 @@ void BookMenu::Update(float dt)
     }
     m_Motion = Motion::Still;
     m_Progress = 0;
+    return Action::None;
 }
 
 BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
 {
-    if (m_Motion != Motion::Still)
+    if (m_Motion != Motion::Still || m_EnterFirstChapter)
     {
         return Action::None;
     }
@@ -415,7 +427,8 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
         {
             if (!Journey().Visited(1) && !DebugChapterBookmarks)
             {
-                return Action::Chapter1;
+                m_EnterFirstChapter = true;
+                m_OpenHold = 0;
             }
             m_Motion = Motion::Opening;
         }

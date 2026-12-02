@@ -35,6 +35,7 @@ enum class Screen
 };
 Screen screen = Screen::Main;
 BookMenu bookMenu;
+BookMenu::Action pendingBookAction = BookMenu::Action::None;
 SceneGraph applicationScene;
 Actor& menuActor = applicationScene.Root().CreateChild<Actor>("BookMenu");
 Actor& chapter1Actor = applicationScene.Root().CreateChild<Actor>("Chapter1");
@@ -181,7 +182,7 @@ void ConfigureApplicationScene()
         {
             if (screen == Screen::Main)
             {
-                bookMenu.Update(dt);
+                pendingBookAction = bookMenu.Update(dt);
             }
         });
     chapter1Actor.SetDraw(ActorLayer::World,
@@ -580,6 +581,12 @@ void Tick(int)
     {
         keys[16] = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
         applicationScene.Update(dt);
+        // Enter only after traversal; constructing the chapter mutates its scene graph.
+        if (pendingBookAction == BookMenu::Action::Chapter1)
+        {
+            pendingBookAction = BookMenu::Action::None;
+            EnterChapter(1, false);
+        }
         if (screen == Screen::Playing && chapter1 && chapter1->ReadyForChapter2())
         {
             FinishChapter1();

@@ -1,95 +1,320 @@
 [
   {
     "asset": "Chapter1_Sealed_Building",
-    "meshes": 284,
-    "triangles": 5778,
+    "meshes": 146,
+    "triangles": 1632,
     "storeys": 3,
     "windows": 8,
-    "broken_windows": 3
+    "broken_windows": 3,
+    "bounds_min": [
+      -2.92,
+      -3.095,
+      0.0
+    ],
+    "bounds_max": [
+      3.165,
+      2.55,
+      8.96
+    ]
   },
   {
     "asset": "Dining_Table",
     "meshes": 3,
-    "triangles": 572
+    "triangles": 572,
+    "bounds_min": [
+      -0.895,
+      -0.5,
+      0.0
+    ],
+    "bounds_max": [
+      0.895,
+      0.5,
+      0.91
+    ]
   },
   {
     "asset": "Dining_Chair",
     "meshes": 2,
-    "triangles": 616
+    "triangles": 616,
+    "bounds_min": [
+      -0.2565,
+      -0.28,
+      0.0
+    ],
+    "bounds_max": [
+      0.2565,
+      0.28,
+      1.125
+    ]
   },
   {
     "asset": "Camp_Cot",
     "meshes": 4,
-    "triangles": 540
+    "triangles": 540,
+    "bounds_min": [
+      -0.495,
+      -0.985,
+      0.04
+    ],
+    "bounds_max": [
+      0.495,
+      0.985,
+      0.715
+    ]
   },
   {
     "asset": "Campfire",
     "meshes": 5,
-    "triangles": 610
+    "triangles": 610,
+    "bounds_min": [
+      -0.5797,
+      -0.5936,
+      -0.02
+    ],
+    "bounds_max": [
+      0.6054,
+      0.5847,
+      0.65
+    ]
   },
   {
     "asset": "Weapon_Rack",
     "meshes": 5,
-    "triangles": 732
+    "triangles": 732,
+    "bounds_min": [
+      -0.645,
+      -0.3,
+      0.0
+    ],
+    "bounds_max": [
+      0.645,
+      0.3,
+      1.3923
+    ]
   },
   {
     "asset": "Crate_Light_Intact",
     "meshes": 2,
-    "triangles": 1520
+    "triangles": 1520,
+    "bounds_min": [
+      -0.4725,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.4725,
+      0.41,
+      0.7935
+    ]
   },
   {
     "asset": "Crate_Light_Damaged",
     "meshes": 2,
-    "triangles": 1438
+    "triangles": 1438,
+    "bounds_min": [
+      -0.4725,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.4725,
+      0.41,
+      0.7935
+    ]
   },
   {
     "asset": "Crate_Light_Broken",
     "meshes": 2,
-    "triangles": 936
+    "triangles": 936,
+    "bounds_min": [
+      -0.5971,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.4725,
+      0.4025,
+      0.625
+    ]
   },
   {
     "asset": "Crate_Brown_Intact",
     "meshes": 3,
-    "triangles": 1520
+    "triangles": 1520,
+    "bounds_min": [
+      -0.4725,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.4725,
+      0.41,
+      0.7935
+    ]
   },
   {
     "asset": "Crate_Brown_Damaged",
     "meshes": 3,
-    "triangles": 1438
+    "triangles": 1438,
+    "bounds_min": [
+      -0.4725,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.4725,
+      0.41,
+      0.7935
+    ]
   },
   {
     "asset": "Crate_Brown_Broken",
     "meshes": 3,
-    "triangles": 936
+    "triangles": 936,
+    "bounds_min": [
+      -0.4725,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.5286,
+      0.4025,
+      0.625
+    ]
   },
   {
     "asset": "Crate_Dark_Intact",
     "meshes": 3,
-    "triangles": 1520
+    "triangles": 1520,
+    "bounds_min": [
+      -0.4725,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.4725,
+      0.41,
+      0.7935
+    ]
   },
   {
     "asset": "Crate_Dark_Damaged",
     "meshes": 3,
-    "triangles": 1438
+    "triangles": 1438,
+    "bounds_min": [
+      -0.4725,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.4725,
+      0.41,
+      0.7935
+    ]
   },
   {
     "asset": "Crate_Dark_Broken",
     "meshes": 3,
-    "triangles": 936
+    "triangles": 936,
+    "bounds_min": [
+      -0.4786,
+      -0.416,
+      0.01
+    ],
+    "bounds_max": [
+      0.4725,
+      0.4025,
+      0.625
+    ]
   },
   {
     "asset": "Crate_Pile",
     "meshes": 4,
-    "triangles": 6852
+    "triangles": 6852,
+    "bounds_min": [
+      -1.9053,
+      -0.7595,
+      0.01
+    ],
+    "bounds_max": [
+      1.9801,
+      0.5936,
+      1.6035
+    ]
   },
   {
     "asset": "Base_Open_Shell",
-    "meshes": 5,
-    "triangles": 2824
+    "meshes": 51,
+    "triangles": 676,
+    "bounds_min": [
+      -4.15,
+      -3.15,
+      0.0
+    ],
+    "bounds_max": [
+      4.15,
+      3.15,
+      2.3
+    ]
   },
   {
     "asset": "Chapter1_Base_Furnished",
-    "meshes": 35,
-    "triangles": 10008
+    "meshes": 81,
+    "triangles": 7860,
+    "bounds_min": [
+      -4.15,
+      -3.15,
+      0.0
+    ],
+    "bounds_max": [
+      4.15,
+      3.15,
+      2.3
+    ]
+  },
+  {
+    "asset": "Concrete_Wall_Panel",
+    "meshes": 2,
+    "triangles": 308,
+    "bounds_min": [
+      -1.69,
+      -0.31,
+      0.0
+    ],
+    "bounds_max": [
+      1.69,
+      0.31,
+      2.19
+    ]
+  },
+  {
+    "asset": "Fence_Panel",
+    "meshes": 3,
+    "triangles": 1416,
+    "bounds_min": [
+      -1.68,
+      -0.19,
+      0.0
+    ],
+    "bounds_max": [
+      1.68,
+      0.19,
+      2.4825
+    ]
+  },
+  {
+    "asset": "Timber_Barricade",
+    "meshes": 4,
+    "triangles": 728,
+    "bounds_min": [
+      -1.45,
+      -0.625,
+      -0.0
+    ],
+    "bounds_max": [
+      1.45,
+      0.625,
+      1.3432
+    ]
   }
 ]

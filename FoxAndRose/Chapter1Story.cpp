@@ -299,9 +299,8 @@ void Chapter1::UpdateStory(float dt)
         m_Player.x > 29.5f && m_Player.x < 32.5f && m_Player.y > 16 && m_Player.y < 20;
     bool nearSouthExit =
         m_Player.x > 37.5f && m_Player.x < 40.5f && m_Player.y > 27.5f && m_Player.y < 30.5f;
-    // The western route passes between buildings at x=1..8 and x=11..17.
-    bool nearSuppliesExit =
-        m_Player.x >= 8 && m_Player.x <= 11 && m_Player.y >= 13 && m_Player.y <= 18;
+    // Uniformly scaled buildings leave more than one route out of the supply area.
+    bool nearSuppliesExit = m_Player.y >= 13 || m_Player.x >= 17;
     bool leavingSupplies =
         m_SuppliesCollectedLast ? nearSuppliesExit : (nearWestExit || nearSouthExit);
     if (!DialogueActive() && m_Quest == Quest::Returning && leavingSupplies)
