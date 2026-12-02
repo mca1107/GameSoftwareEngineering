@@ -1,5 +1,6 @@
 #pragma once
 #include "Renderer.h"
+#include "ArchitectureModels.h"
 #include <array>
 #include <algorithm>
 #include <cmath>
@@ -158,6 +159,19 @@ struct WorldMap
             }
         }
         return -1;
+    }
+
+    bool NearVillage(Vec2 p) const
+    {
+        for (const auto& village : villages)
+        {
+            if (std::abs(p.x - village.center.x) <= VillageHalfSize + 6 &&
+                std::abs(p.y - village.center.y) <= VillageHalfSize + 6)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     WorldTerrain At(int x, int y) const
@@ -388,6 +402,12 @@ struct WorldMap
         };
         auto safeAdd = [&](FieldObject o)
         {
+            if (o.shape == FieldShape::Building)
+            {
+                const auto& model = Architecture(NearVillage(o.p), o.variation);
+                o.d = o.w * model.depthRatio;
+                o.h = o.w * model.heightRatio;
+            }
             if (!InPlayableArea(o.p) || !InPlayableArea({o.p.x + o.w, o.p.y + o.d}))
             {
                 return;
@@ -427,10 +447,7 @@ struct WorldMap
         safeAdd({{75, 130}, FieldShape::Wall, 0.6f, 9, 2, 34, true});
         safeAdd({{77, 134}, FieldShape::Crates, 2, 2, 1.4f, 35, true});
         // The southern ruin's salvage interaction stays outside its facade.
-        safeAdd({{49, 280}, FieldShape::Floor, 15, 12, 0, 41, false});
-        safeAdd({{49, 280}, FieldShape::Wall, 15, 0.6f, 3.2f, 43, true});
-        safeAdd({{63, 280}, FieldShape::Wall, 0.6f, 10, 1.5f, 44, true});
-        safeAdd({{58, 284}, FieldShape::Rubble, 3, 3, 0.4f, 45, false});
+        safeAdd({{49, 280}, FieldShape::Building, 12, 10, 7, 44, true});
         for (int y = 26; y < 299; y += 2)
         {
             for (int x = 32; x < 223; x += 2)

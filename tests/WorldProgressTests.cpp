@@ -50,18 +50,17 @@ int main()
             assert(reached[int(p.y) * WorldMap::Width + int(p.x)]);
         }
         assert(!reached[int(map.regions[1].y) * WorldMap::Width + int(map.regions[1].x)]);
-        bool pine = false, round = false, open = false, closed = false, outsideTree = false;
+        bool pine = false, round = false, closed = false, outsideTree = false;
         for (const auto& object : map.objects)
         {
             pine |= object.shape == FieldShape::Pine;
             round |= object.shape == FieldShape::RoundTree;
-            open |= object.shape == FieldShape::Floor;
             closed |= object.shape == FieldShape::Building;
             if ((object.shape == FieldShape::Pine || object.shape == FieldShape::RoundTree) &&
                 map.At(int(object.p.x), int(object.p.y)) != WorldTerrain::Forest)
                 outsideTree = true;
         }
-        assert(pine && round && open && closed && outsideTree);
+        assert(pine && round && closed && outsideTree);
         for (Vec2 site : map.lootSites)
         {
             // Every generated loot spawn must fit a player and be in the connected field.

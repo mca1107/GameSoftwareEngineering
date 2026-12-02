@@ -17,47 +17,58 @@ void Renderer::LoadResourceMeshes()
     {
         return;
     }
-    std::wstring path(executable, length);
-    path =
-        path.substr(0, path.find_last_of(L"\\/") + 1) + L"Resources\\FAR_LowPoly_Kit\\meshes.far";
-    std::ifstream input(path.c_str(), std::ios::binary);
-    char magic[8]{};
-    std::uint32_t count = 0;
-    input.read(magic, 8);
-    input.read(reinterpret_cast<char*>(&count), 4);
-    if (!input || std::memcmp(magic, "FARMESH1", 8) != 0 || count > 1024)
+    std::wstring directory(executable, length);
+    directory =
+        directory.substr(0, directory.find_last_of(L"\\/") + 1) + L"Resources\\FAR_LowPoly_Kit\\";
+    auto load = [&](const wchar_t* file)
     {
-        std::cerr << "Resources: mesh library missing/invalid; using procedural fallback.\n";
-        return;
-    }
-    decltype(m_ResourceMeshes) loaded;
-    for (std::uint32_t i = 0; i < count; ++i)
-    {
-        std::uint32_t nameSize = 0, vertices = 0;
-        input.read(reinterpret_cast<char*>(&nameSize), 4);
-        input.read(reinterpret_cast<char*>(&vertices), 4);
-        if (!input || !nameSize || nameSize > 128 || !vertices || vertices > 100000 || vertices % 3)
+        std::ifstream input((directory + file).c_str(), std::ios::binary);
+        char magic[8]{};
+        std::uint32_t count = 0;
+        input.read(magic, 8);
+        input.read(reinterpret_cast<char*>(&count), 4);
+        if (!input || std::memcmp(magic, "FARMESH1", 8) != 0 || count > 1024)
         {
-            return;
+            std::cerr << "Resources: mesh library missing/invalid; using procedural fallback.\n";
+            return false;
         }
-        std::string name(nameSize, '\0');
-        input.read(&name[0], nameSize);
-        std::vector<ResourceVertex> mesh(vertices);
-        input.read(reinterpret_cast<char*>(mesh.data()), vertices * sizeof(ResourceVertex));
-        if (!input)
+        decltype(m_ResourceMeshes) loaded;
+        for (std::uint32_t i = 0; i < count; ++i)
         {
-            return;
-        }
-        for (const auto& vertex : mesh)
-        {
-            if (!std::isfinite(vertex.x) || !std::isfinite(vertex.y) || !std::isfinite(vertex.z))
+            std::uint32_t nameSize = 0, vertices = 0;
+            input.read(reinterpret_cast<char*>(&nameSize), 4);
+            input.read(reinterpret_cast<char*>(&vertices), 4);
+            if (!input || !nameSize || nameSize > 128 || !vertices || vertices > 100000 ||
+                vertices % 3)
             {
-                return;
+                return false;
             }
+            std::string name(nameSize, '\0');
+            input.read(&name[0], nameSize);
+            std::vector<ResourceVertex> mesh(vertices);
+            input.read(reinterpret_cast<char*>(mesh.data()), vertices * sizeof(ResourceVertex));
+            if (!input)
+            {
+                return false;
+            }
+            for (const auto& vertex : mesh)
+            {
+                if (!std::isfinite(vertex.x) || !std::isfinite(vertex.y) ||
+                    !std::isfinite(vertex.z))
+                {
+                    return false;
+                }
+            }
+            loaded.emplace(name, std::move(mesh));
         }
-        loaded.emplace(name, std::move(mesh));
-    }
-    m_ResourceMeshes.swap(loaded);
+        for (auto& entry : loaded)
+        {
+            m_ResourceMeshes[entry.first] = std::move(entry.second);
+        }
+        return true;
+    };
+    load(L"meshes.far");
+    load(L"architecture.far");
     std::cout << "Resources: loaded " << m_ResourceMeshes.size() << " mesh frames.\n";
 }
 
