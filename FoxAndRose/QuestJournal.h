@@ -35,46 +35,29 @@ public:
 
     bool Accepted(int id) const
     {
-        return id >= 0 && id < 5 && SharedWorldMap().bridgeQuest;
+        return id == 0 && SharedWorldMap().bridgeQuest;
     }
 
     bool Done(int id) const
     {
-        const auto& map = SharedWorldMap();
-        return id == 0  ? map.bridgeRepaired
-               : id < 4 ? map.rewards[id - 1]
-                        : map.rewards[3] && map.rewards[4];
+        return id == 0 && SharedWorldMap().bridgeRepaired;
     }
 
     void Refresh()
     {
-        if (tracked != 0 && Done(tracked))
-        {
-            tracked = 0;
-        }
-        scroll = (std::max)(0, (std::min)(scroll, int(Others().size()) - 3));
+        tracked = 0;
+        scroll = 0;
     }
 
-    const wchar_t* Title(int id) const
+    const wchar_t* Title(int) const
     {
-        static const wchar_t* names[] = {L"다리 수리하기",
-                                         L"솔그늘 마을의 도움",
-                                         L"물버들 마을의 도움",
-                                         L"폐허에서 로프 찾기",
-                                         L"주변 숲에서 통나무 찾기"};
-        return names[id];
+        return L"다리 수리하기";
     }
 
-    const wchar_t* Description(int id) const
+    const wchar_t* Description(int) const
     {
-        static const wchar_t* descriptions[] = {
-            L"챕터 2로 향하는 다리가 끊어졌다. 마을과 폐허, 주변 숲에서 재료를 모아 다리를 "
-            L"수리하자.",
-            L"솔그늘 마을의 주민에게 다리 수리에 쓸 통나무를 얻을 수 있다.",
-            L"물버들 마을의 주민에게 다리 수리에 쓸 로프를 얻을 수 있다.",
-            L"폐허에 남아 있는 물자에서 사용할 수 있는 로프를 찾아보자.",
-            L"주변 숲에 떨어져 있는 통나무 두 개를 찾아 모으자."};
-        return descriptions[id];
+        return L"거점을 나오고 지도를 따라가 보기로 했다. 하지만 다리가 끊겨서 지나갈 수 없다. "
+               L"주변에서 다리를 수리할 재료를 찾아 다리를 고치자.";
     }
 
     std::wstring Condition(int id) const
@@ -84,25 +67,18 @@ public:
         {
             return L"완료";
         }
-        if (id == 0)
+        if (map.timber >= 3 && map.rope >= 2)
         {
-            return L"통나무 " + std::to_wstring(map.timber) + L" / 3  ·  로프 " +
-                   std::to_wstring(map.rope) + L" / 2\n재료를 모아 다리에서 F로 수리";
+            return L"다리로 이동해 수리하기";
         }
-        if (id == 4)
-        {
-            return L"통나무 " + std::to_wstring(int(map.rewards[3]) + int(map.rewards[4])) +
-                   L" / 2";
-        }
-        return id == 1   ? L"주민에게 통나무 1개 받기"
-               : id == 2 ? L"주민에게 로프 1개 받기"
-                         : L"폐허에서 로프 1개 얻기";
+        return L"통나무 " + std::to_wstring(map.timber) + L"/3 · 로프 " +
+               std::to_wstring(map.rope) + L"/2";
     }
 
     std::vector<int> Others() const
     {
         std::vector<int> result;
-        for (int id = 0; id < 5; ++id)
+        for (int id = 0; id < 1; ++id)
         {
             if (Accepted(id) && id != tracked && !Done(id))
             {

@@ -63,6 +63,8 @@ public:
     int creatureHide = 0;
     Vec2 aim{1, 0};
     float swing = 0, invulnerable = 0;
+    float knockbackTime = 0;
+    Vec2 knockbackVelocity;
     std::wstring notice;
     float noticeTime = 0;
 
@@ -253,6 +255,8 @@ public:
         player.y += 2.5f;
         stats.hp = stats.maxHp;
         invulnerable = 3;
+        knockbackTime = 0;
+        knockbackVelocity = {};
         swing = m_AttackTimer = 0;
         for (Unit* unit : units)
         {
@@ -309,7 +313,7 @@ public:
         }
     }
 
-    void Update(float dt, Vec2 player, float time)
+    void Update(float dt, Vec2& player, float time)
     {
 #ifdef FAR_ACTOR_SCENE
         ProfileScope profile(ProfileMetric::Chapter2AI);
@@ -320,6 +324,15 @@ public:
         swing = (std::max)(0.0f, swing - dt);
         invulnerable = (std::max)(0.0f, invulnerable - dt);
         noticeTime = (std::max)(0.0f, noticeTime - dt);
+        if (knockbackTime > 0)
+        {
+            float step = (std::min)(dt, knockbackTime);
+            MoveCharacter(player, {knockbackVelocity.x * step, knockbackVelocity.y * step});
+            knockbackTime = (std::max)(0.0f, knockbackTime - dt);
+            float decay = std::exp(-7.0f * step);
+            knockbackVelocity.x *= decay;
+            knockbackVelocity.y *= decay;
+        }
         const auto& map = SharedWorldMap();
         m_PathTimer -= dt;
         if (m_PathTimer <= 0)
@@ -423,7 +436,14 @@ public:
                 {
                     stats.hp = (std::max)(0, stats.hp - (std::max)(1, 12 - stats.defense));
                     u->cooldown = 1.2f;
-                    invulnerable = 0.65f;
+                    invulnerable = 1.2f;
+                    knockbackTime = 0.24f;
+                    Vec2 away = Direction(u->LocalPosition(), player);
+                    if (WorldMap::Distance({}, away) < 0.001f)
+                    {
+                        away = {0, 1};
+                    }
+                    knockbackVelocity = {away.x * 6.0f, away.y * 6.0f};
                     if (!stats.hp)
                         break;
                 }
