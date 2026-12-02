@@ -648,9 +648,9 @@ private:
             const auto& village = map.villages[i];
             for (int n = 0; n < village.residents; ++n)
             {
-                Vec2 p{village.center.x - 8 + n * 4.0f, village.center.y + (n < 10 ? -1.0f : 3.5f)};
+                Vec2 p{village.center.x - 4 + n * 2.0f, village.center.y};
                 Unit& npc = Add(Kind::Resident, p);
-                // Five young adults (A/B), two elders (C/D), three children (E/F).
+                // Preserve each village age mix; keep the five residents in the central square.
                 npc.residentModel = i == 0 ? (n < 2    ? n
                                               : n == 2 ? 2
                                                        : n + 1)

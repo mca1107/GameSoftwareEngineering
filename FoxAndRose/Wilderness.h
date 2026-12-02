@@ -317,7 +317,6 @@ public:
                 m_Running = m_Running && moving;
                 if (Journey().Completed(1))
                 {
-                    m_FieldDistance += travelled;
                     if (Journey().attackUnlocked)
                     {
                         m_AfterCombatDistance += travelled;
@@ -340,7 +339,7 @@ public:
                 m_VillageVisited[village] = true;
             }
             if (Journey().Completed(1) && Journey().attackUnlocked && !Journey().dashUnlocked &&
-                m_FieldDistance >= 60.0f && m_AfterCombatDistance >= 30.0f)
+                m_AfterCombatDistance >= 3.0f)
             {
                 StartLesson(1);
                 return;
@@ -726,7 +725,7 @@ private:
     FieldCombat m_Combat;
     std::array<bool, WorldMap::Width * WorldMap::Height> m_Explored{};
     bool m_Running = false;
-    float m_FieldDistance = 0, m_DashDistance = 0, m_AfterCombatDistance = 0;
+    float m_DashDistance = 0, m_AfterCombatDistance = 0;
     bool m_MeleeUsed = false, m_RangedUsed = false;
     int m_Lesson = 0, m_LessonPage = 0;
 
