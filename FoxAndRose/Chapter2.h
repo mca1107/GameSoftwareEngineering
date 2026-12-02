@@ -38,9 +38,7 @@ public:
         result.maxHp = m_Stats.maxHp;
         result.hp = m_Stats.hp;
         result.defense = m_Stats.defense;
-        result.effects = m_Stats.hp <= 0      ? L"행동 불가"
-                         : m_Invulnerable > 0 ? L"일시 피해 보호"
-                                              : L"없음";
+        result.effects = m_Stats.hp <= 0 ? L"행동 불가" : L"없음";
         result.items = {{m_Ammo, m_Medicine, m_Scrap, 0, 0}};
         result.mapPieces = m_StoryMapPieces;
         return result;

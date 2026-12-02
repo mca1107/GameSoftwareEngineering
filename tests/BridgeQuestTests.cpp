@@ -53,6 +53,9 @@ int main()
         {
             assert(Reachable(map, p));
         }
+        assert(map.At(44, 216) == WorldTerrain::Bridge);
+        assert(map.At(90, 216) == WorldTerrain::River);
+        assert(map.At(170, 120) == WorldTerrain::River);
         assert(!map.Walkable({29, 120}));
         assert(!map.Walkable({200, 140}));
         assert(!map.RepairBridge());

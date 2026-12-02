@@ -318,6 +318,10 @@ public:
                 if (Journey().Completed(1))
                 {
                     m_FieldDistance += travelled;
+                    if (Journey().attackUnlocked)
+                    {
+                        m_AfterCombatDistance += travelled;
+                    }
                     if (m_Running)
                     {
                         m_DashDistance += travelled;
@@ -335,7 +339,8 @@ public:
             {
                 m_VillageVisited[village] = true;
             }
-            if (Journey().Completed(1) && !Journey().dashUnlocked && m_FieldDistance >= 12.0f)
+            if (Journey().Completed(1) && Journey().attackUnlocked && !Journey().dashUnlocked &&
+                m_FieldDistance >= 60.0f && m_AfterCombatDistance >= 30.0f)
             {
                 StartLesson(1);
                 return;
@@ -636,7 +641,8 @@ private:
         {
             Vec2 p = Project(target.first);
             bool onScreen = p.x > 34 && p.x < m_Width - 34 && p.y > 34 && p.y < m_Height - 34 &&
-                            !(p.x < 272 && p.y < 350) && !(p.x > m_Width - 380 && p.y < 112);
+                            !(p.x < 272 && p.y < 350) &&
+                            !(Journey().attackUnlocked && p.x > m_Width - 380 && p.y < 112);
             if (onScreen)
             {
                 float phase = std::fmod(time, 1.6f) / 1.6f;
@@ -645,8 +651,8 @@ private:
             }
             else
             {
-                Vec2 guide =
-                    PlaceGuideIcon(float(m_Width), float(m_Height), p, true, occupied, 350);
+                Vec2 guide = PlaceGuideIcon(
+                    float(m_Width), float(m_Height), p, Journey().attackUnlocked, occupied, 350);
                 DrawGoalIcon(r, guide, target.second);
                 occupied.push_back(guide);
             }
@@ -720,7 +726,7 @@ private:
     FieldCombat m_Combat;
     std::array<bool, WorldMap::Width * WorldMap::Height> m_Explored{};
     bool m_Running = false;
-    float m_FieldDistance = 0, m_DashDistance = 0;
+    float m_FieldDistance = 0, m_DashDistance = 0, m_AfterCombatDistance = 0;
     bool m_MeleeUsed = false, m_RangedUsed = false;
     int m_Lesson = 0, m_LessonPage = 0;
 
@@ -1164,9 +1170,7 @@ private:
                     facing,
                     moving ? 1 + int(time * (m_Running ? 13 : 9)) % 7 : 0,
                     false,
-                    m_Combat.invulnerable > 0 && int(time * 12) % 2 == 0
-                        ? Color(1, 0.78f, 0.65f, 0.45f)
-                        : Color(),
+                    Color(),
                     m_Running);
         m_Combat.DrawWeapon(r, p, m_Scale / 28);
     }
@@ -1177,14 +1181,14 @@ private:
         r.Text(28, 25, L"야생 지대", {0.92f, 0.85f, 0.63f}, 0.85f);
         auto mini = [](Vec2 p)
         {
-            return Vec2{129 + ((p.x - 30) / 194 - (p.y - 24) / 196) * 104,
-                        65 + ((p.x - 30) / 194 + (p.y - 24) / 196) * 61};
+            return Vec2{129 + ((p.x - 30) / 194 - (p.y - 24) / 276) * 104,
+                        65 + ((p.x - 30) / 194 + (p.y - 24) / 276) * 61};
         };
         const auto& map = SharedWorldMap();
         r.Quad(mini({30, 24}),
                mini({224, 24}),
-               mini({224, 220}),
-               mini({30, 220}),
+               mini({224, 300}),
+               mini({30, 300}),
                {0.035f, 0.05f, 0.045f});
         for (int y = 0; y < WorldMap::Height; y += 2)
             for (int x = 0; x < WorldMap::Width; x += 2)
@@ -1231,26 +1235,29 @@ private:
         {
             DrawQuestGuidance(r);
         }
-        Vec2 staminaCenter{m_Width - 286.0f, 41};
-        r.Ellipse(staminaCenter, 26, 26, {0.08f, 0.10f, 0.08f, 0.95f});
-        for (int segment = 0; segment < 64; ++segment)
+        if (Journey().dashUnlocked)
         {
-            float a = -1.5707963f + segment * 6.2831853f / 64;
-            float b = a + 6.2831853f / 64;
-            Color color = segment < stamina.value * 64 / 100 ? Color(1, 0.82f, 0.18f)
-                                                             : Color(0.25f, 0.25f, 0.13f);
-            r.Line({staminaCenter.x + std::cos(a) * 21, staminaCenter.y + std::sin(a) * 21},
-                   {staminaCenter.x + std::cos(b) * 21, staminaCenter.y + std::sin(b) * 21},
-                   5,
-                   color);
+            Vec2 staminaCenter{m_Width - 286.0f, 41};
+            r.Ellipse(staminaCenter, 26, 26, {0.08f, 0.10f, 0.08f, 0.95f});
+            for (int segment = 0; segment < 64; ++segment)
+            {
+                float a = -1.5707963f + segment * 6.2831853f / 64;
+                float b = a + 6.2831853f / 64;
+                Color color = segment < stamina.value * 64 / 100 ? Color(1, 0.82f, 0.18f)
+                                                                 : Color(0.25f, 0.25f, 0.13f);
+                r.Line({staminaCenter.x + std::cos(a) * 21, staminaCenter.y + std::sin(a) * 21},
+                       {staminaCenter.x + std::cos(b) * 21, staminaCenter.y + std::sin(b) * 21},
+                       5,
+                       color);
+            }
+            r.Text(staminaCenter.x,
+                   staminaCenter.y,
+                   std::to_wstring(int(stamina.value)),
+                   {1, 0.87f, 0.36f},
+                   0.65f,
+                   true,
+                   true);
         }
-        r.Text(staminaCenter.x,
-               staminaCenter.y,
-               std::to_wstring(int(stamina.value)),
-               {1, 0.87f, 0.36f},
-               0.65f,
-               true,
-               true);
         if (!DialogueActive() && CanAct())
         {
             int target = NearbyQuestTarget();
@@ -1270,21 +1277,24 @@ private:
                    0.9f,
                    true);
         }
-        r.Rect(m_Width - 250.0f, 14, 236, 52, {0.06f, 0.10f, 0.09f, 0.92f});
-        r.Text(m_Width - 132.0f,
-               30,
-               L"HP " + std::to_wstring(m_Combat.stats.hp) + L" / " +
-                   std::to_wstring(m_Combat.stats.maxHp),
-               {0.95f, 0.9f, 0.75f},
-               0.8f,
-               true,
-               true);
-        r.Rect(m_Width - 238.0f, 48, 212, 8, {0.18f, 0.1f, 0.09f});
-        r.Rect(m_Width - 238.0f,
-               48,
-               212.0f * m_Combat.stats.hp / m_Combat.stats.maxHp,
-               8,
-               {0.65f, 0.23f, 0.16f});
+        if (Journey().attackUnlocked)
+        {
+            r.Rect(m_Width - 250.0f, 14, 236, 52, {0.06f, 0.10f, 0.09f, 0.92f});
+            r.Text(m_Width - 132.0f,
+                   30,
+                   L"HP " + std::to_wstring(m_Combat.stats.hp) + L" / " +
+                       std::to_wstring(m_Combat.stats.maxHp),
+                   {0.95f, 0.9f, 0.75f},
+                   0.8f,
+                   true,
+                   true);
+            r.Rect(m_Width - 238.0f, 48, 212, 8, {0.18f, 0.1f, 0.09f});
+            r.Rect(m_Width - 238.0f,
+                   48,
+                   212.0f * m_Combat.stats.hp / m_Combat.stats.maxHp,
+                   8,
+                   {0.65f, 0.23f, 0.16f});
+        }
         r.Text(28,
                m_Height - 32,
                L"WASD 이동 · F 상호작용 · E 인벤토리 · LMB 파이프 · RMB 돌 · H 회복",
