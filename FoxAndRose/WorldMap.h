@@ -174,6 +174,42 @@ struct WorldMap
         return false;
     }
 
+    bool DecorationClear(const FieldObject& o) const
+    {
+        bool tree = o.shape == FieldShape::Pine || o.shape == FieldShape::RoundTree;
+        bool decoration = tree || o.shape == FieldShape::Boulder || o.shape == FieldShape::Crates ||
+                          o.shape == FieldShape::Grass || o.shape == FieldShape::Rubble;
+        if (!decoration)
+        {
+            return true;
+        }
+        // Use the rendered canopy, not just the narrow trunk collision box.
+        float w = tree ? 1.6f : o.w, d = tree ? 1.6f : o.d;
+        float left = o.p.x - (w - o.w) * 0.5f;
+        float top = o.p.y - (d - o.d) * 0.5f;
+        float margin = tree ? 2.0f : o.solid ? 1.25f : 0.5f;
+        for (const auto& building : objects)
+        {
+            if (building.shape != FieldShape::Building)
+            {
+                continue;
+            }
+            if (left < building.p.x + building.w + margin && left + w > building.p.x - margin &&
+                top < building.p.y + building.d + margin && top + d > building.p.y - margin)
+            {
+                return false;
+            }
+            // Clear both facade approaches, independent of each model's door orientation.
+            float center = building.p.x + building.w * 0.5f;
+            if (o.solid && left < center + 2 && left + w > center - 2 &&
+                top < building.p.y + building.d + 4 && top + d > building.p.y - 4)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     WorldTerrain At(int x, int y) const
     {
         if (x < 0 || y < 0 || x >= Width || y >= Height)
@@ -410,7 +446,7 @@ struct WorldMap
             }
             if (!InPlayableArea(o.p) || !InPlayableArea({o.p.x + o.w, o.p.y + o.d}))
             {
-                return;
+                return false;
             }
             for (int y = int(o.p.y); y < int(std::ceil(o.p.y + o.d)); ++y)
             {
@@ -418,11 +454,16 @@ struct WorldMap
                 {
                     if (At(x, y) == WorldTerrain::River || At(x, y) == WorldTerrain::Bridge)
                     {
-                        return;
+                        return false;
                     }
                 }
             }
+            if (!DecorationClear(o))
+            {
+                return false;
+            }
             Add(o);
+            return true;
         };
         for (int i = 0; i < int(villages.size()); ++i)
         {
@@ -484,8 +525,10 @@ struct WorldMap
                 }
                 else if (roll > 96)
                 {
-                    safeAdd({p, FieldShape::Crates, 0.8f, 0.8f, 0.7f, v, true});
-                    lootSites.push_back({p.x + 1.4f, p.y + 0.4f});
+                    if (safeAdd({p, FieldShape::Crates, 0.8f, 0.8f, 0.7f, v, true}))
+                    {
+                        lootSites.push_back({p.x + 1.4f, p.y + 0.4f});
+                    }
                 }
                 else if (roll % 3 == 0)
                 {
