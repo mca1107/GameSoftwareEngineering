@@ -20,7 +20,11 @@ int main()
     map.Generate(15);
     QuestJournal journal;
     assert(journal.Others().empty());
+    map.trailQuest = true;
+    assert(journal.Accepted(0));
+    assert(std::wstring(journal.Title(0)) == L"지도의 길을 따라가기");
     map.bridgeQuest = true;
+    assert(std::wstring(journal.Title(0)) == L"다리 수리하기");
     assert(journal.Others().empty());
     assert(journal.Accepted(0) && !journal.Accepted(1));
     map.CollectBridgeMaterial(0);

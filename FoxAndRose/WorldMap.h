@@ -42,7 +42,7 @@ struct FieldObject
 };
 
 // Temporary menu-only bypass; ordinary region exits still require story completion.
-constexpr bool DebugChapterBookmarks = true;
+constexpr bool DebugChapterBookmarks = false;
 
 inline const wchar_t* ChapterTitle(int chapter)
 {
@@ -66,7 +66,7 @@ struct WorldMap
         int buildings = 0, residents = 0;
     };
 
-    static constexpr float VillageHalfSize = 10;
+    static constexpr float VillageHalfSize = 14;
 
     static const wchar_t* VillageTitle(int index)
     {
@@ -90,7 +90,7 @@ struct WorldMap
     Vec2 bridge{170, 120}, ruinReward{55, 294};
     std::array<Vec2, 2> logs{};
     std::array<bool, 5> rewards{};
-    bool bridgeQuest = false, bridgeRepaired = false;
+    bool trailQuest = false, bridgeQuest = false, bridgeRepaired = false;
     int timber = 0, rope = 0;
 
     bool InPlayableArea(Vec2 p, float radius = 0) const
@@ -363,7 +363,7 @@ struct WorldMap
     void Generate(unsigned)
     {
         seed = 20261202;
-        bridgeQuest = bridgeRepaired = false;
+        trailQuest = bridgeQuest = bridgeRepaired = false;
         timber = rope = 0;
         rewards.fill(false);
         tiles.fill(WorldTerrain::Meadow);
@@ -470,12 +470,12 @@ struct WorldMap
             Vec2 c = villages[i].center;
             for (int house = 0; house < 5; ++house)
             {
-                static const Vec2 offsets[] = {{-8, -7}, {-2, -7}, {4, -7}, {-8, 4}, {4, 4}};
+                static const Vec2 offsets[] = {{-13, -11}, {-4, -11}, {5, -11}, {-13, 5}, {5, 5}};
                 Vec2 p{c.x + offsets[house].x, c.y + offsets[house].y};
                 safeAdd({p,
                          FieldShape::Building,
-                         3.5f,
-                         3.5f,
+                         7.0f,
+                         7.0f,
                          2.8f + (house % 3) * 0.35f,
                          unsigned(i * 10 + house),
                          true});
@@ -541,6 +541,72 @@ struct WorldMap
                              false});
                 }
             }
+        }
+        // Stable irregular offsets: move existing trees rather than adding/removing them.
+        for (size_t i = 0; i < objects.size(); ++i)
+        {
+            auto& tree = objects[i];
+            if (tree.shape != FieldShape::Pine && tree.shape != FieldShape::RoundTree)
+            {
+                continue;
+            }
+            Vec2 original = tree.p;
+            unsigned hash = tree.variation ^ 0x9e3779b9u;
+            for (int attempt = 0; attempt < 12; ++attempt)
+            {
+                hash = hash * 1664525u + 1013904223u;
+                float dx = (float((hash >> 8) % 2001) / 1000 - 1) * 0.85f;
+                hash = hash * 1664525u + 1013904223u;
+                float dy = (float((hash >> 8) % 2001) / 1000 - 1) * 0.85f;
+                FieldObject candidate = tree;
+                candidate.p = {original.x + dx, original.y + dy};
+                if (!InPlayableArea(candidate.p, 1) || nearPath(candidate.p) ||
+                    VillageAt(candidate.p) >= 0 ||
+                    At(int(candidate.p.x), int(candidate.p.y)) !=
+                        At(int(original.x), int(original.y)) ||
+                    !DecorationClear(candidate))
+                {
+                    continue;
+                }
+                bool clear = true;
+                for (int y = int(std::floor(candidate.p.y - 0.5f)); y <= int(candidate.p.y + 1.2f);
+                     ++y)
+                {
+                    for (int x = int(std::floor(candidate.p.x - 0.5f));
+                         x <= int(candidate.p.x + 1.2f);
+                         ++x)
+                    {
+                        auto terrain = At(x, y);
+                        clear = clear && terrain != WorldTerrain::River &&
+                                terrain != WorldTerrain::Bridge && terrain != WorldTerrain::Road;
+                    }
+                }
+                for (size_t other = 0; clear && other < objects.size(); ++other)
+                {
+                    const auto& o = objects[other];
+                    if (other != i && o.solid && candidate.p.x < o.p.x + o.w + 0.15f &&
+                        candidate.p.x + candidate.w + 0.15f > o.p.x &&
+                        candidate.p.y < o.p.y + o.d + 0.15f &&
+                        candidate.p.y + candidate.d + 0.15f > o.p.y)
+                    {
+                        clear = false;
+                    }
+                }
+                if (clear)
+                {
+                    tree.p = candidate.p;
+                    break;
+                }
+            }
+        }
+        for (auto& bucket : buckets)
+        {
+            bucket.clear();
+        }
+        for (int i = 0; i < int(objects.size()); ++i)
+        {
+            const auto p = objects[i].p;
+            buckets[int(p.y) / BucketSize * Columns + int(p.x) / BucketSize].push_back(i);
         }
         lootSites.erase(std::remove_if(lootSites.begin(),
                                        lootSites.end(),

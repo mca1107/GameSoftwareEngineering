@@ -380,6 +380,7 @@ public:
     void ReturnToField(int chapter)
     {
         region = 0;
+        SharedWorldMap().trailQuest = true;
         position = SharedWorldMap().regions[chapter - 1];
         position.y += 2.5f;
         if (chapter == 1 && !m_IntroShown)
@@ -644,6 +645,11 @@ private:
                             !(Journey().attackUnlocked && p.x > m_Width - 380 && p.y < 112);
             if (onScreen)
             {
+                if (map.trailQuest && !map.bridgeRepaired &&
+                    WorldMap::Distance(target.first, {163, 120}) < 0.1f)
+                {
+                    continue;
+                }
                 float phase = std::fmod(time, 1.6f) / 1.6f;
                 r.Ellipse(
                     p, 25 + phase * 16, 12 + phase * 8, {1, 0.82f, 0.25f, (1 - phase) * 0.4f});
@@ -858,6 +864,14 @@ private:
                     r.Ellipse(p, 9, 3, {0.27f, 0.30f, 0.22f, 0.32f});
                 }
             }
+        if (!map.bridgeRepaired && map.trailQuest)
+        {
+            float phase = std::fmod(time, 1.6f) / 1.6f;
+            r.Ellipse(Project({163, 120}),
+                      30 + phase * 20,
+                      15 + phase * 10,
+                      {1, 0.82f, 0.25f, (1 - phase) * 0.45f});
+        }
         // Separate bank stubs leave a visible gap until the bridge has been repaired.
         for (int x = 165; x <= 174; ++x)
         {
@@ -1217,7 +1231,7 @@ private:
             }
         }
         journal.Refresh();
-        if (map.bridgeQuest)
+        if (journal.Accepted(journal.tracked))
         {
             r.Rect(14, 212, 230, 120, {0.06f, 0.10f, 0.09f, 0.92f});
             r.Text(28, 224, journal.Title(journal.tracked), {0.96f, 0.83f, 0.48f}, 0.8f);
