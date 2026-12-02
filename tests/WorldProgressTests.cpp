@@ -53,6 +53,7 @@ int main()
         bool pine = false, round = false, closed = false, outsideTree = false;
         for (const auto& object : map.objects)
         {
+            assert(map.DecorationClear(object));
             pine |= object.shape == FieldShape::Pine;
             round |= object.shape == FieldShape::RoundTree;
             closed |= object.shape == FieldShape::Building;
