@@ -229,7 +229,8 @@ inline void DrawInventoryPanel(Renderer& r,
         if (hover)
         {
             tooltip = skill == 0 ? L"대쉬" : L"스킬" + std::to_wstring(skill + 1);
-            detail = skill == 0 ? L"Shift를 누르고 이동하면 이동 속도 1.5배" : L"";
+            detail =
+                skill == 0 ? L"Shift를 누르고 이동하면 스태미나를 소모해 이동 속도 1.5배" : L"";
             if (!unlocked)
             {
                 detail += detail.empty() ? L"잠김" : L"\n잠김";

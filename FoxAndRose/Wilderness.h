@@ -1,5 +1,6 @@
 #pragma once
 #include "WorldMap.h"
+#include "QuestJournal.h"
 #include "FieldCombat.h"
 #include "InventoryPanel.h"
 #ifdef FAR_ACTOR_SCENE
@@ -9,6 +10,8 @@
 class Wilderness
 {
 public:
+    QuestJournal journal;
+    StaminaState stamina;
     Vec2 position;
     int region = 0;
     float time = 0;
@@ -290,7 +293,7 @@ public:
         float x = (keys['d'] ? 1.0f : 0) - (keys['a'] ? 1.0f : 0);
         float y = (keys['s'] ? 1.0f : 0) - (keys['w'] ? 1.0f : 0);
         moving = x != 0 || y != 0;
-        m_Running = moving && keys[16] && Journey().dashUnlocked;
+        m_Running = moving && keys[16] && Journey().dashUnlocked && stamina.CanSprint();
         if (moving)
         {
             facing = x < 0 ? 1 : x > 0 ? 2 : y < 0 ? 3 : 0;
@@ -323,6 +326,8 @@ public:
                 Reveal();
             }
         }
+        stamina.Update(dt, m_Running);
+        journal.Refresh();
         if (!region)
         {
             int village = CurrentVillage();
@@ -597,6 +602,57 @@ private:
         return nearest;
     }
 
+    void DrawQuestGuidance(Renderer& r)
+    {
+        const auto& map = SharedWorldMap();
+        std::vector<std::pair<Vec2, GoalIcon>> targets;
+        if (!map.bridgeQuest)
+        {
+            targets.push_back({{163, 120}, GoalIcon::Depart});
+        }
+        else if (map.bridgeRepaired)
+        {
+            targets.push_back({map.regions[1], GoalIcon::Depart});
+        }
+        else if (journal.tracked == 0 && map.timber >= 3 && map.rope >= 2)
+        {
+            targets.push_back({{163, 120}, GoalIcon::Depart});
+        }
+        else
+        {
+            for (int id = 0; id < 5; ++id)
+            {
+                bool selected = journal.tracked == 0 ||
+                                (journal.tracked < 4 ? id == journal.tracked - 1 : id >= 3);
+                if (selected && !map.rewards[id])
+                {
+                    targets.push_back(
+                        {QuestTargetPosition(id), id < 2 ? GoalIcon::Talk : GoalIcon::Supplies});
+                }
+            }
+        }
+        std::vector<Vec2> occupied;
+        for (const auto& target : targets)
+        {
+            Vec2 p = Project(target.first);
+            bool onScreen = p.x > 34 && p.x < m_Width - 34 && p.y > 34 && p.y < m_Height - 34 &&
+                            !(p.x < 272 && p.y < 350) && !(p.x > m_Width - 380 && p.y < 112);
+            if (onScreen)
+            {
+                float phase = std::fmod(time, 1.6f) / 1.6f;
+                r.Ellipse(
+                    p, 25 + phase * 16, 12 + phase * 8, {1, 0.82f, 0.25f, (1 - phase) * 0.4f});
+            }
+            else
+            {
+                Vec2 guide =
+                    PlaceGuideIcon(float(m_Width), float(m_Height), p, true, occupied, 350);
+                DrawGoalIcon(r, guide, target.second);
+                occupied.push_back(guide);
+            }
+        }
+    }
+
     void DrawQuestObject(Renderer& r, int id)
     {
         const auto& map = SharedWorldMap();
@@ -760,7 +816,8 @@ private:
                   color,
                   material,
                   1,
-                  1);
+                  1,
+                  material == 7 ? Vec2{float(x), float(y)} : Vec2{});
     }
 
     void DrawTerrain(Renderer& r)
@@ -1152,26 +1209,46 @@ private:
                 r.Rect(marker.x - 3, marker.y - 3, 6, 6, {0.45f, 0.85f, 0.8f});
             }
         }
+        journal.Refresh();
         if (map.bridgeQuest)
         {
-            r.Rect(14, 212, 230, 100, {0.06f, 0.10f, 0.09f, 0.92f});
-            r.Text(28,
-                   224,
-                   map.bridgeRepaired ? L"다리 수리 완료" : L"다리 수리하기",
-                   {0.96f, 0.83f, 0.48f},
-                   0.85f);
-            r.Text(28,
-                   251,
-                   map.bridgeRepaired ? L"길을 따라 다음 지역으로 이동"
-                                      : L"통나무 " + std::to_wstring(map.timber) + L" / 3   로프 " +
-                                            std::to_wstring(map.rope) + L" / 2",
-                   Color(),
-                   0.7f);
-            if (!map.bridgeRepaired)
+            r.Rect(14, 212, 230, 120, {0.06f, 0.10f, 0.09f, 0.92f});
+            r.Text(28, 224, journal.Title(journal.tracked), {0.96f, 0.83f, 0.48f}, 0.8f);
+            auto rows = r.WrapText(journal.Condition(journal.tracked), 202, 0.65f);
+            for (size_t i = 0; i < rows.size(); ++i)
             {
-                r.Text(28, 279, L"마을 · 폐허 · 주변 숲 탐사", {0.76f, 0.8f, 0.7f}, 0.65f);
+                r.Text(28, 250 + i * 23, rows[i], Color(), 0.65f);
             }
+            r.Text(28,
+                   310,
+                   journal.guidance ? L"Q 퀘스트 · V 안내 끄기" : L"Q 퀘스트 · V 안내 켜기",
+                   Color(),
+                   0.6f);
         }
+        if (journal.guidance && !DialogueActive() && CanAct())
+        {
+            DrawQuestGuidance(r);
+        }
+        Vec2 staminaCenter{m_Width - 286.0f, 41};
+        r.Ellipse(staminaCenter, 26, 26, {0.08f, 0.10f, 0.08f, 0.95f});
+        for (int segment = 0; segment < 64; ++segment)
+        {
+            float a = -1.5707963f + segment * 6.2831853f / 64;
+            float b = a + 6.2831853f / 64;
+            Color color = segment < stamina.value * 64 / 100 ? Color(1, 0.82f, 0.18f)
+                                                             : Color(0.25f, 0.25f, 0.13f);
+            r.Line({staminaCenter.x + std::cos(a) * 21, staminaCenter.y + std::sin(a) * 21},
+                   {staminaCenter.x + std::cos(b) * 21, staminaCenter.y + std::sin(b) * 21},
+                   5,
+                   color);
+        }
+        r.Text(staminaCenter.x,
+               staminaCenter.y,
+               std::to_wstring(int(stamina.value)),
+               {1, 0.87f, 0.36f},
+               0.65f,
+               true,
+               true);
         if (!DialogueActive() && CanAct())
         {
             int target = NearbyQuestTarget();

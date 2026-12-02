@@ -116,7 +116,15 @@ public:
     bool BeginShadows();
     void EndShadows();
     void FinishWorld(float time);
-    void Surface(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color, int material, float u, float v);
+    void Surface(Vec2 a,
+                 Vec2 b,
+                 Vec2 c,
+                 Vec2 d,
+                 Color color,
+                 int material,
+                 float u,
+                 float v,
+                 Vec2 uvOrigin = Vec2());
     void Character(Vec2 feet,
                    float scale,
                    int direction,

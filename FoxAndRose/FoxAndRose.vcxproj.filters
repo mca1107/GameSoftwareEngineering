@@ -31,6 +31,7 @@
     <ClInclude Include="StoryMapPanel.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="InventoryPanel.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="BookMenu.h"><Filter>헤더 파일</Filter></ClInclude>
+    <ClInclude Include="QuestJournal.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="WorldMap.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="FieldCombat.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Wilderness.h"><Filter>헤더 파일</Filter></ClInclude>
