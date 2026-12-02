@@ -142,8 +142,6 @@ void Chapter2::Draw(Renderer& renderer, int width, int height)
         {
             renderer.Character(
                 p, scale * 0.76f, m_Facing, m_Moving ? 1 + static_cast<int>(m_Walk) % 7 : 0, false);
-            if (m_Invulnerable > 0)
-                renderer.Ellipse(p, 16 * scale, 6 * scale, {1, 0.3f, 0.17f, 0.4f});
             float aim = std::atan2((m_Aim.x + m_Aim.y) * 0.5f, m_Aim.x - m_Aim.y);
             float swing = m_Swing > 0 ? (0.5f - m_Swing / 0.25f) * SwingArc : 0.8f;
             if (m_Swing > 0)

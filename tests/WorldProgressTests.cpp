@@ -69,7 +69,7 @@ int main()
         }
         auto before = map.tiles;
         auto regions = map.regions;
-        map.Generate(seed);
+        map.Generate(seed + 999);
         assert(before == map.tiles);
         for (int i = 0; i < 8; ++i)
         {
