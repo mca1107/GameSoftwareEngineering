@@ -170,6 +170,7 @@
     <ClInclude Include="MonitoringState.h" />
     <ClInclude Include="QuestJournal.h" />
     <ClInclude Include="ArchitectureModels.h" />
+    <ClInclude Include="Chapter1Models.h" />
     <ClInclude Include="WorldMap.h" />
     <ClInclude Include="FieldCombat.h" />
     <ClInclude Include="Wilderness.h" />
@@ -220,6 +221,7 @@
       <ResourceMeshes Include="$(ProjectDir)Resources\FAR_LowPoly_Kit\meshes.far" />
       <MonitoringPage Include="$(ProjectDir)Monitoring\index.html" />
       <ResourceMeshes Include="$(ProjectDir)Resources\FAR_LowPoly_Kit\architecture.far" />
+      <ResourceMeshes Include="$(ProjectDir)Resources\FAR_LowPoly_Kit\chapter1.far" />
       <GameShaders Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
       <GameRuntime Include="$(ProjectDir)..\x64\Debug\freeglut.dll;$(ProjectDir)..\x64\Debug\glew32.dll" Condition="'$(Platform)'=='x64'" />
       <GameRuntime Include="$(ProjectDir)..\Debug\freeglut.dll;$(ProjectDir)..\Debug\glew32.dll" Condition="'$(Platform)'=='Win32'" />

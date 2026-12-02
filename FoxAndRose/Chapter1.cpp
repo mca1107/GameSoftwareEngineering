@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "GuideIcons.h"
 #include "Chapter1.h"
+#include "Chapter1Models.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -139,14 +140,14 @@ Chapter1::Chapter1()
     AddBox(11, 8, 6, 9, 6.6f, concrete, true, 8);
     AddBox(24, 1, 7, 8, 7.2f, concrete, true, 8);
     AddBox(24, 20, 7, 9, 4.8f, concrete, true, 8);
-    // Shelter in the southwest, with an east-facing doorway.
-    AddBox(1, 29, 10, 0.4f, 2.0f, concrete);
-    AddBox(1, 38.6f, 10, 0.4f, 0.9f, concrete);
-    AddBox(1, 29.4f, 0.4f, 9.2f, 2.0f, concrete);
-    AddBox(10.6f, 29.4f, 0.4f, 3.6f, 2.0f, concrete);
-    AddBox(10.6f, 35.5f, 0.4f, 3.1f, 0.9f, concrete);
-    AddBox(2, 30, 3, 0.8f, 0.55f, crates);
-    AddBox(8, 30, 1, 2, 0.8f, crates);
+    // The authored shell is split so actors can sort between its individual walls.
+    for (size_t i = 0; i < sizeof(Chapter1BaseWalls) / sizeof(Chapter1BaseWalls[0]); ++i)
+    {
+        const auto& wall = Chapter1BaseWalls[i];
+        AddBox(wall.x, wall.y, wall.w, wall.d, wall.h, concrete, true, 100 + static_cast<int>(i));
+    }
+    AddBox(2, 30, 3, 0.8f, 0.8f, crates, true, 9);
+    AddBox(8, 30, 1, 1.2f, 0.8f, crates, true, 4);
     // Eastern food store: west entrance and a southeast exit toward the speaker.
     AddBox(31, 1, 10, 0.4f, 2.2f, concrete);
     AddBox(40.6f, 1.4f, 0.4f, 27.6f, 2.2f, concrete);
@@ -155,18 +156,18 @@ Chapter1::Chapter1()
     AddBox(31, 28.6f, 7, 0.4f, 1.1f, concrete);
     auto pile = [&](float x, float y, int columns, int rows, float minimumHeight)
     {
-        for (int row = 0; row < rows; ++row)
+        for (int row = 0; row < rows; row += 3)
         {
-            for (int column = 0; column < columns; ++column)
+            for (int column = 0; column < columns; column += 3)
             {
                 int seed = row * 7 + column * 11;
                 float h = minimumHeight + (seed % 4) * 0.28f;
                 Color shade = seed % 3 == 0 ? Color(0.31f, 0.39f, 0.34f)
                                             : Color(0.46f, 0.34f + (seed % 3) * 0.03f, 0.23f);
-                AddBox(x + column + (seed % 2) * 0.04f,
+                AddBox(x + column,
                        y + row,
-                       0.90f + (seed % 2) * 0.06f,
-                       0.94f,
+                       static_cast<float>((std::min)(3, columns - column)) - 0.06f,
+                       static_cast<float>((std::min)(3, rows - row)) - 0.06f,
                        h,
                        shade,
                        true,
@@ -181,13 +182,13 @@ Chapter1::Chapter1()
     pile(32, 30, 2, 9, 3.0f);
     pile(34, 35, 3, 4, 2.8f);
     // Furniture is kept along the walls, leaving the east doorway and quest targets clear.
-    AddBox(2, 36.3f, 1.9f, 1.1f, 0.5f, crates, true, 10);
-    AddBox(5, 36.3f, 1.9f, 1.1f, 0.5f, crates, true, 10);
+    AddBox(2, 36.3f, 1.9f, 1.1f, 0.7f, crates, true, 10);
+    AddBox(5, 36.3f, 1.9f, 1.1f, 0.7f, crates, true, 10);
     AddBox(7.8f, 31.8f, 1.7f, 1.0f, 0.85f, crates, true, 11);
-    AddBox(8.3f, 33.2f, 0.55f, 0.55f, 0.48f, crates, true, 11);
-    AddBox(2, 32, 1, 1, 0.9f, crates, true, 9);
-    AddBox(6, 30, 1.2f, 0.8f, 0.4f, crates, true, 14);
-    AddBox(8.4f, 36.5f, 0.9f, 0.9f, 0.15f, crates, true, 12);
+    AddBox(8.3f, 33.2f, 0.55f, 0.55f, 1.1f, crates, true, 11);
+    AddBox(2, 32, 1, 1, 0.9f, crates, true, 4);
+    AddBox(6, 30, 1.2f, 0.8f, 1.4f, crates, true, 14);
+    AddBox(8.4f, 36.5f, 0.9f, 0.9f, 0.3f, crates, true, 12);
     AddBox(12, 29, 0.35f, 2.5f, 1.1f, crates, true, 13);
     AddBox(2, 27.5f, 3, 0.35f, 1.0f, crates, true, 13);
     AddBox(6.2f, 27.5f, 2.4f, 0.35f, 0.9f, crates, true, 13);
@@ -212,11 +213,12 @@ Chapter1::Chapter1()
                           Distance({x, y}, m_Speaker) < 2;
         bool pen = x >= m_Observation.left && x <= m_Observation.right && y >= m_Observation.top &&
                    y <= m_Observation.bottom;
-        if (!nearTarget && !pen && (!corridor || i % 7 == 0))
-            m_Plants.push_back({x, y, corridor ? 0.18f : size(rng) * 1.15f});
+        Plant plant{x, y, corridor ? 0.18f : size(rng) * 1.15f};
+        if (!nearTarget && !pen && (!corridor || i % 7 == 0) && PlantClear(plant))
+        {
+            m_Plants.push_back(plant);
+        }
     }
-    for (int i = 0; i < 12; ++i)
-        m_Plants.push_back({2.0f + (i % 4) * 1.6f, 29.4f + (i / 4) * 0.3f, 0.45f});
 }
 
 bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
@@ -332,6 +334,7 @@ void Chapter1::Update(float dt, const bool* keys)
     {
         // These are the separate, living observation-room creatures.
         UpdateCreatures(dt);
+        UpdateCamera(dt);
         return;
     }
     float sx = (keys['d'] ? 1.0f : 0.0f) - (keys['a'] ? 1.0f : 0.0f);
@@ -384,9 +387,51 @@ void Chapter1::Update(float dt, const bool* keys)
     }
     UpdateCreatures(dt);
     UpdateStory(dt);
-    float blend = 1 - std::exp(-5 * dt);
-    m_Camera.x += (m_Player.x - m_Camera.x) * blend;
-    m_Camera.y += (m_Player.y - m_Camera.y) * blend;
+    UpdateCamera(dt);
+}
+
+void Chapter1::UpdateCamera(float dt)
+{
+    Vec2 target = m_Player;
+    if (m_Dialogue == Dialogue::Observation)
+    {
+        target = {(m_Observation.left + m_Observation.right) * 0.5f,
+                  (m_Observation.top + m_Observation.bottom) * 0.5f};
+    }
+    // Frame-rate-independent easing also runs while dialogue pauses player input.
+    const float blend = 1 - std::exp(-5 * dt);
+    m_Camera.x += (target.x - m_Camera.x) * blend;
+    m_Camera.y += (target.y - m_Camera.y) * blend;
+}
+
+bool Chapter1::PlantClear(const Plant& plant) const
+{
+    const Vec2 p{plant.x, plant.y};
+    // Include the entire leaf canopy, not just its root or the player collider.
+    const float radius = plant.size / GroundScale + 0.15f;
+    if (p.x + radius > 0.7f && p.x - radius < 11.3f && p.y + radius > 28.7f && p.y - radius < 39.3f)
+    {
+        return false;
+    }
+    for (const Box& b : m_Boxes)
+    {
+        if (p.x + radius >= b.x && p.x - radius <= b.x + b.w && p.y + radius >= b.y &&
+            p.y - radius <= b.y + b.d)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void Chapter1::DrawBaseFloor(Renderer& r)
+{
+    const auto& floor = Chapter1BaseFloor;
+    r.ResourceMesh(floor.name,
+                   Project(floor.x, floor.y),
+                   floor.w * GroundScale * m_Scale,
+                   floor.d * GroundScale * m_Scale,
+                   floor.h * m_Scale);
 }
 
 Vec2 Chapter1::Project(float x, float y, float z) const
@@ -427,18 +472,42 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     Vec2 center = projectBox(b.x + b.w * 0.5f, b.y + b.d * 0.5f);
     if (center.x < -600 || center.x > m_Width + 600 || center.y < -600 || center.y > m_Height + 600)
         return;
-    const char* resource = b.kind == 0 || b.kind == 8   ? "Wall"
-                           : b.kind == 1 || b.kind == 9 ? "Crate"
-                           : b.kind == 2                ? "Roof"
-                           : b.kind == 10               ? "Bed"
-                           : b.kind == 11 && b.w >= 1   ? "Table"
-                                                        : nullptr;
+    const unsigned variant = static_cast<unsigned>(b.x * 11 + b.y * 7) % 3;
+    const char* crateNames[] = {"Chapter1/Crate_Light_Intact",
+                                "Chapter1/Crate_Brown_Damaged",
+                                "Chapter1/Crate_Dark_Intact"};
+    const char* resource =
+        b.kind >= 100  ? Chapter1BaseWalls[b.kind - 100].name
+        : b.kind == 8  ? "Chapter1/Chapter1_Sealed_Building"
+        : b.kind == 9  ? (b.d > b.w ? "Chapter1/Crate_Pile_Turned" : "Chapter1/Crate_Pile")
+        : b.kind == 4  ? crateNames[variant]
+        : b.kind == 10 ? "Chapter1/Camp_Cot"
+        : b.kind == 11 ? (b.w >= 1 ? "Chapter1/Dining_Table" : "Chapter1/Dining_Chair")
+        : b.kind == 12 ? "Chapter1/Campfire"
+        : b.kind == 14 ? "Chapter1/Weapon_Rack"
+        : b.kind == 0  ? "Wall"
+        : b.kind == 1  ? "Crate"
+        : b.kind == 2  ? "Roof"
+                       : nullptr;
     if (resource && r.ResourceMesh(resource,
                                    Project(b.x, b.y, z),
                                    b.w * GroundScale * m_Scale,
                                    b.d * GroundScale * m_Scale,
                                    b.h * m_Scale))
     {
+        if (b.kind == 12)
+        {
+            Vec2 fire = Project(b.x + b.w * 0.5f, b.y + b.d * 0.5f, 0.15f);
+            const float scale = m_Scale / 30;
+            r.Surface({fire.x - 13 * scale, fire.y - 32 * scale},
+                      {fire.x + 13 * scale, fire.y - 32 * scale},
+                      {fire.x + 13 * scale, fire.y + 2 * scale},
+                      {fire.x - 13 * scale, fire.y + 2 * scale},
+                      {1, 1, 1},
+                      8,
+                      1,
+                      1);
+        }
         return;
     }
     if (b.kind == 7)
@@ -684,7 +753,9 @@ void Chapter1::DrawPlant(Renderer& r, const Plant& plant)
     Vec2 avatar = Project(m_Player.x, m_Player.y, 0.6f);
     float alpha =
         (p.y > avatar.y && std::abs(p.x - avatar.x) < 24 && p.y - avatar.y < 45) ? 0.25f : 1.0f;
-    if (r.ResourceMesh("Grass", {p.x, p.y - s * 0.5f}, s, s, s, -1, 0, {1, 1, 1, alpha}))
+    const float half = plant.size / (2 * GroundScale);
+    if (r.ResourceMesh(
+            "Grass", Project(plant.x - half, plant.y - half), s, s, s, -1, 0, {1, 1, 1, alpha}))
     {
         return;
     }
@@ -771,6 +842,7 @@ void Chapter1::Draw(Renderer& r, int width, int height)
                     {scrap.x + 3, scrap.y}, {scrap.x + 8, scrap.y - 3}, 2, {0.48f, 0.40f, 0.29f});
             }
         }
+    DrawBaseFloor(r);
     Vec2 glow = Project(4, 32);
     DrawShadows(r);
     DrawObjectiveMarkers(r, false);
