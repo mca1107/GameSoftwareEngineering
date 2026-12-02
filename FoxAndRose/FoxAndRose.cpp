@@ -499,7 +499,10 @@ void Tick(int)
         keys[16] = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
         if (screen == Screen::Main)
         {
-            bookMenu.Update(dt);
+            if (bookMenu.Update(dt) == BookMenu::Action::Chapter1)
+            {
+                EnterChapter(1, false);
+            }
         }
         if (screen == Screen::Playing && chapter1)
         {

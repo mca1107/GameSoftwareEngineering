@@ -153,7 +153,8 @@ private:
     std::vector<Box> m_Boxes;
     std::vector<Plant> m_Plants;
     Vec2 m_Player{7, 35}, m_Camera{7, 35};
-    Vec2 m_Storage{4, 34}, m_Food{38, 5}, m_Supplies{4, 5};
+    bool m_CameraReturning = false;
+    Vec2 m_Storage{4.6f, 34}, m_Food{38, 5}, m_Supplies{4, 5};
     Quest m_Quest = Quest::NotAccepted;
     bool m_HasFood = false, m_HasSupplies = false, m_Moved = false;
     bool m_SuppliesCollectedLast = false;
