@@ -30,7 +30,8 @@ enum class Screen
     Main,
     Playing,
     Paused,
-    Inventory
+    Inventory,
+    Quest
 };
 Screen screen = Screen::Main;
 BookMenu bookMenu;
@@ -39,6 +40,7 @@ Actor& menuActor = applicationScene.Root().CreateChild<Actor>("BookMenu");
 Actor& chapter1Actor = applicationScene.Root().CreateChild<Actor>("Chapter1");
 Actor& chapter2Actor = applicationScene.Root().CreateChild<Actor>("Chapter2");
 Actor& inventoryActor = applicationScene.Root().CreateChild<Actor>("Inventory");
+Actor& questActor = applicationScene.Root().CreateChild<Actor>("QuestJournal");
 Actor& pauseActor = applicationScene.Root().CreateChild<Actor>("Pause");
 Actor& wildernessActor = applicationScene.Root().CreateChild<Actor>("Wilderness");
 InventoryViewState inventoryView;
@@ -220,6 +222,11 @@ void ConfigureApplicationScene()
         {
             DrawInventoryPanel(r, width, height, CurrentStatus(), mouseX, mouseY, inventoryView);
         });
+    questActor.SetDraw(ActorLayer::Overlay,
+                       [](const Actor&, Renderer& r)
+                       {
+                           wilderness->journal.Draw(r, width, height);
+                       });
     pauseActor.SetDraw(
         ActorLayer::Overlay,
         [](const Actor&, Renderer&)
@@ -284,6 +291,7 @@ void Display()
     chapter2Actor.SetVisible(screen != Screen::Main && chapter2 != nullptr);
     wildernessActor.SetVisible(screen != Screen::Main && sessionStarted && !chapter1 && !chapter2);
     inventoryActor.SetVisible(screen == Screen::Inventory && sessionStarted);
+    questActor.SetVisible(screen == Screen::Quest && sessionStarted);
     pauseActor.SetVisible(screen == Screen::Paused && sessionStarted);
     applicationScene.Draw(*renderer, ActorLayer::World);
     applicationScene.Draw(*renderer, ActorLayer::Overlay);
@@ -318,6 +326,23 @@ void KeyDown(unsigned char key, int, int)
         return;
     }
     keys[key] = true;
+    if (key == 'q' && (screen == Screen::Playing || screen == Screen::Quest) && wilderness)
+    {
+        if (screen == Screen::Playing && ((!chapter1 && wilderness->DialogueActive()) ||
+                                          (chapter1 && chapter1->DialogueActive())))
+        {
+            return;
+        }
+        screen = screen == Screen::Quest ? Screen::Playing : Screen::Quest;
+        ResetInput();
+        keys['q'] = true;
+        return;
+    }
+    if (key == 'v' && screen == Screen::Playing && !chapter1 && wilderness)
+    {
+        wilderness->journal.guidance = !wilderness->journal.guidance;
+        return;
+    }
     if (key == 'e' && (screen == Screen::Playing || screen == Screen::Inventory))
     {
         if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness &&
@@ -353,7 +378,7 @@ void KeyDown(unsigned char key, int, int)
     }
     if (key == 27)
     {
-        if (screen == Screen::Inventory)
+        if (screen == Screen::Inventory || screen == Screen::Quest)
         {
             // Inventory and its map remain open on ESC.
             return;
@@ -426,6 +451,11 @@ void Mouse(int button, int state, int x, int y)
     mouseY = y;
     if (state != GLUT_DOWN)
     {
+        return;
+    }
+    if (screen == Screen::Quest && wilderness)
+    {
+        wilderness->journal.Mouse(width, height, x, y, button);
         return;
     }
     if (screen == Screen::Inventory)
@@ -520,6 +550,15 @@ void Mouse(int button, int state, int x, int y)
     }
 }
 
+void MouseWheel(int, int direction, int x, int y)
+{
+    if (screen == Screen::Quest && wilderness)
+    {
+        wilderness->journal.Mouse(width, height, x, y, direction > 0 ? 3 : 4);
+        glutPostRedisplay();
+    }
+}
+
 void MouseMove(int x, int y)
 {
     mouseX = x;
@@ -608,6 +647,7 @@ int main(int argc, char** argv)
     glutKeyboardFunc(KeyDown);
     glutKeyboardUpFunc(KeyUp);
     glutMouseFunc(Mouse);
+    glutMouseWheelFunc(MouseWheel);
     glutPassiveMotionFunc(MouseMove);
     glutMotionFunc(MouseMove);
     glutCloseFunc(Close);

@@ -123,7 +123,8 @@ void Renderer::FinishWorld(float time)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
-void Renderer::Surface(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color t, int material, float u, float v)
+void Renderer::Surface(
+    Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color t, int material, float u, float v, Vec2 uvOrigin)
 {
     const float m = static_cast<float>(material);
     Vertex vertices[] = {{a.x, a.y, 0, 0, t.r, t.g, t.b, t.a, m},
@@ -132,6 +133,11 @@ void Renderer::Surface(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color t, int material, fl
                          {a.x, a.y, 0, 0, t.r, t.g, t.b, t.a, m},
                          {c.x, c.y, u, v, t.r, t.g, t.b, t.a, m},
                          {d.x, d.y, 0, v, t.r, t.g, t.b, t.a, m}};
+    for (auto& vertex : vertices)
+    {
+        vertex.u += uvOrigin.x;
+        vertex.v += uvOrigin.y;
+    }
     m_Vertices.insert(m_Vertices.end(), vertices, vertices + 6);
 }
 

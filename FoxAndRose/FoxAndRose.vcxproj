@@ -169,6 +169,7 @@
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="Actor.h" />
     <ClInclude Include="SceneGraph.h" />
+    <ClInclude Include="QuestJournal.h" />
     <ClInclude Include="WorldMap.h" />
     <ClInclude Include="FieldCombat.h" />
     <ClInclude Include="Wilderness.h" />
