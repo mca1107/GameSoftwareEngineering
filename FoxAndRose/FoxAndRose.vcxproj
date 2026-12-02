@@ -167,6 +167,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="QuestJournal.h" />
+    <ClInclude Include="ArchitectureModels.h" />
     <ClInclude Include="WorldMap.h" />
     <ClInclude Include="FieldCombat.h" />
     <ClInclude Include="Wilderness.h" />
@@ -213,6 +214,7 @@
   <Target Name="CopyGameAssets" AfterTargets="Build">
     <ItemGroup>
       <ResourceMeshes Include="$(ProjectDir)Resources\FAR_LowPoly_Kit\meshes.far" />
+      <ResourceMeshes Include="$(ProjectDir)Resources\FAR_LowPoly_Kit\architecture.far" />
       <GameShaders Include="$(ProjectDir)Shaders\*.vs;$(ProjectDir)Shaders\*.fs" />
       <GameRuntime Include="$(ProjectDir)..\x64\Debug\freeglut.dll;$(ProjectDir)..\x64\Debug\glew32.dll" Condition="'$(Platform)'=='x64'" />
       <GameRuntime Include="$(ProjectDir)..\Debug\freeglut.dll;$(ProjectDir)..\Debug\glew32.dll" Condition="'$(Platform)'=='Win32'" />
