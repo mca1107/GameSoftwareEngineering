@@ -133,6 +133,9 @@ private:
     int m_Facing = 0;
     bool m_Moving = false;
     void UpdateCreatures(float dt);
+    void UpdateCamera(float dt);
+    bool PlantClear(const Plant& plant) const;
+    void DrawBaseFloor(Renderer& r);
     void DrawCreature(Renderer& r, const Creature& creature);
     void DrawShadows(Renderer& r);
     void DrawAtmosphere(Renderer& r);

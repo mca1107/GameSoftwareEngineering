@@ -1,0 +1,95 @@
+[
+  {
+    "asset": "Chapter1_Sealed_Building",
+    "meshes": 284,
+    "triangles": 5778,
+    "storeys": 3,
+    "windows": 8,
+    "broken_windows": 3
+  },
+  {
+    "asset": "Dining_Table",
+    "meshes": 3,
+    "triangles": 572
+  },
+  {
+    "asset": "Dining_Chair",
+    "meshes": 2,
+    "triangles": 616
+  },
+  {
+    "asset": "Camp_Cot",
+    "meshes": 4,
+    "triangles": 540
+  },
+  {
+    "asset": "Campfire",
+    "meshes": 5,
+    "triangles": 610
+  },
+  {
+    "asset": "Weapon_Rack",
+    "meshes": 5,
+    "triangles": 732
+  },
+  {
+    "asset": "Crate_Light_Intact",
+    "meshes": 2,
+    "triangles": 1520
+  },
+  {
+    "asset": "Crate_Light_Damaged",
+    "meshes": 2,
+    "triangles": 1438
+  },
+  {
+    "asset": "Crate_Light_Broken",
+    "meshes": 2,
+    "triangles": 936
+  },
+  {
+    "asset": "Crate_Brown_Intact",
+    "meshes": 3,
+    "triangles": 1520
+  },
+  {
+    "asset": "Crate_Brown_Damaged",
+    "meshes": 3,
+    "triangles": 1438
+  },
+  {
+    "asset": "Crate_Brown_Broken",
+    "meshes": 3,
+    "triangles": 936
+  },
+  {
+    "asset": "Crate_Dark_Intact",
+    "meshes": 3,
+    "triangles": 1520
+  },
+  {
+    "asset": "Crate_Dark_Damaged",
+    "meshes": 3,
+    "triangles": 1438
+  },
+  {
+    "asset": "Crate_Dark_Broken",
+    "meshes": 3,
+    "triangles": 936
+  },
+  {
+    "asset": "Crate_Pile",
+    "meshes": 4,
+    "triangles": 6852
+  },
+  {
+    "asset": "Base_Open_Shell",
+    "meshes": 5,
+    "triangles": 2824
+  },
+  {
+    "asset": "Chapter1_Base_Furnished",
+    "meshes": 35,
+    "triangles": 10008
+  }
+]

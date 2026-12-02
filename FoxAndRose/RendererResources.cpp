@@ -69,6 +69,7 @@ void Renderer::LoadResourceMeshes()
     };
     load(L"meshes.far");
     load(L"architecture.far");
+    load(L"chapter1.far");
     std::cout << "Resources: loaded " << m_ResourceMeshes.size() << " mesh frames.\n";
 }
 
