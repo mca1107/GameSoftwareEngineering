@@ -62,7 +62,7 @@ Button MainButton()
 
 bool CanSkipChapter1()
 {
-    return DebugChapterBookmarks && chapter1 && Journey().activeRegion == 1;
+    return chapter1 && Journey().activeRegion == 1;
 }
 
 Button SkipChapter1Button()

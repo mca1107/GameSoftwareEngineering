@@ -35,7 +35,7 @@ public:
 
     bool Accepted(int id) const
     {
-        return id == 0 && SharedWorldMap().bridgeQuest;
+        return id == 0 && (SharedWorldMap().trailQuest || SharedWorldMap().bridgeQuest);
     }
 
     bool Done(int id) const
@@ -51,11 +51,15 @@ public:
 
     const wchar_t* Title(int) const
     {
-        return L"다리 수리하기";
+        return SharedWorldMap().bridgeQuest ? L"다리 수리하기" : L"지도의 길을 따라가기";
     }
 
     const wchar_t* Description(int) const
     {
+        if (!SharedWorldMap().bridgeQuest)
+        {
+            return L"거점을 나왔다. 지도에 그려진 길을 따라가 보자.";
+        }
         return L"거점을 나오고 지도를 따라가 보기로 했다. 하지만 다리가 끊겨서 지나갈 수 없다. "
                L"주변에서 다리를 수리할 재료를 찾아 다리를 고치자.";
     }
@@ -63,6 +67,10 @@ public:
     std::wstring Condition(int id) const
     {
         const auto& map = SharedWorldMap();
+        if (!map.bridgeQuest)
+        {
+            return L"지도에 표시된 길을 따라 이동하기";
+        }
         if (Done(id))
         {
             return L"완료";
