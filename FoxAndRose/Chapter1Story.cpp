@@ -88,6 +88,8 @@ const std::vector<Chapter1::DialogueLine>& Chapter1::DialogueLines() const
          L"이상한 소리의 정체를 확인해 보자. 식료품점 안쪽에서 들리는 것 같아.",
          false,
          true}};
+    static const std::vector<DialogueLine> boundary = {
+        {L"여우", L"바깥엔 뭐가 있을지 몰라, 가지 말자.", false, true}};
     static const std::vector<DialogueLine> empty;
     switch (m_Dialogue)
     {
@@ -105,6 +107,8 @@ const std::vector<Chapter1::DialogueLine>& Chapter1::DialogueLines() const
         return map;
     case Dialogue::ReturnReminder:
         return reminder;
+    case Dialogue::BoundaryReminder:
+        return boundary;
     case Dialogue::Argument:
         return argument;
     default:
@@ -300,7 +304,7 @@ void Chapter1::UpdateStory(float dt)
     bool nearSouthExit =
         m_Player.x > 37.5f && m_Player.x < 40.5f && m_Player.y > 27.5f && m_Player.y < 30.5f;
     // Uniformly scaled buildings leave more than one route out of the supply area.
-    bool nearSuppliesExit = m_Player.y >= 13 || m_Player.x >= 17;
+    bool nearSuppliesExit = StoryDistance(m_Player, m_Supplies) >= 4.0f;
     bool leavingSupplies =
         m_SuppliesCollectedLast ? nearSuppliesExit : (nearWestExit || nearSouthExit);
     if (!DialogueActive() && m_Quest == Quest::Returning && leavingSupplies)

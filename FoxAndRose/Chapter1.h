@@ -60,6 +60,7 @@ private:
         Encounter,
         Map,
         ReturnReminder,
+        BoundaryReminder,
         Argument
     };
 
@@ -77,6 +78,7 @@ private:
     bool m_CreatureDead = false, m_HasMap = false, m_Deposited = false;
     float m_DepartureTime = 0;
     float m_EntranceTime = 0;
+    float m_WarmedScale = 0;
     float m_MovePracticeDistance = 0;
     bool m_MoveHintActive = false;
     bool m_InventoryUnlocked = false;
@@ -89,6 +91,7 @@ private:
     void UpdateStory(float dt);
     bool ReturnBlocked(Vec2 p) const;
     bool m_ReturnReminderShown = false;
+    bool m_BoundaryReminderShown = false;
     void DrawMinimap(Renderer& r);
     void DrawObjectiveMarkers(Renderer& r, bool labels);
     bool DrawStoryUI(Renderer& r);
@@ -154,7 +157,7 @@ private:
     std::vector<Plant> m_Plants;
     Vec2 m_Player{7, 35}, m_Camera{7, 35};
     bool m_CameraReturning = false;
-    Vec2 m_Storage{4.6f, 34}, m_Food{38, 5}, m_Supplies{4, 5};
+    Vec2 m_Storage{4.6f, 34}, m_Food{38, 5}, m_Supplies{14.5f, 4.5f};
     Quest m_Quest = Quest::NotAccepted;
     bool m_HasFood = false, m_HasSupplies = false, m_Moved = false;
     bool m_SuppliesCollectedLast = false;
