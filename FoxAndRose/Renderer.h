@@ -224,7 +224,14 @@ private:
     };
 
     std::map<std::string, std::vector<ResourceVertex>> m_ResourceMeshes;
-    std::map<std::string, std::vector<Vertex>> m_ResourceProjections;
+
+    struct ResourceProjection
+    {
+        std::vector<Vertex> vertices;
+        float left = 0, right = 0, top = 0, bottom = 0;
+    };
+
+    std::map<std::string, ResourceProjection> m_ResourceProjections;
     std::vector<Vertex> m_Models[static_cast<int>(Model::Count)];
     float m_Time = 0;
     Vec2 m_UiOrigin;

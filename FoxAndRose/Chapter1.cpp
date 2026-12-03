@@ -159,6 +159,11 @@ void Chapter1::AddBox(float x, float y, float w, float d, float h, Color c, bool
         {
             scale = (std::min)(scale, h / (model->h * GroundScale));
         }
+        if (kind == 9)
+        {
+            // One shared authored pile size, including rotated placements.
+            scale = 1.28f / (model->h * GroundScale);
+        }
         const float layerHeight = model->h * scale * GroundScale;
         const int layers =
             kind == 16 ? (std::max)(1, static_cast<int>(std::ceil(h / layerHeight))) : 1;
@@ -214,7 +219,12 @@ Chapter1::Chapter1()
     }
     AddBox(4.15f, 30.1f, 1.3f, 2.8f, 1.2f, crates, true, 9);
     // Eastern food store: west entrance and a southeast exit toward the speaker.
-    AddBox(31, 1, 10, 0.4f, 2.2f, concrete);
+    // Continuous perimeter; the west alley (y=24..27) is the sole exit.
+    AddBox(0.6f, 1, 40.4f, 0.4f, 2.2f, concrete);
+    AddBox(0.6f, 1.4f, 0.4f, 22.6f, 2.2f, concrete);
+    AddBox(0.6f, 27, 0.4f, 12, 2.2f, concrete);
+    AddBox(0.6f, 39, 40.4f, 0.4f, 2.2f, concrete);
+    AddBox(40.6f, 29, 0.4f, 10, 2.2f, concrete);
     AddBox(40.6f, 1.4f, 0.4f, 27.6f, 2.2f, concrete);
     AddBox(31, 1.4f, 0.4f, 14.6f, 2.2f, concrete);
     AddBox(31, 20, 0.4f, 8.6f, 1.1f, concrete);
@@ -286,9 +296,19 @@ Chapter1::Chapter1()
     m_Creatures.push_back({{19, 4}, {19, 4}, 0, 0, false});
     m_Creatures.push_back({{22, 4}, {22, 4}, 2, 0, false});
     BuildEnclosures();
+    // Decorative trees beyond the playable perimeter share the normal painter ordering.
+    for (int i = 0; i < 42; ++i)
+    {
+        const float t = static_cast<float>((i * 17) % 43);
+        const float offset = 3.5f + (i % 3) * 1.4f;
+        const int edge = i % 4;
+        const float x = edge == 0 ? -offset : edge == 1 ? 42 + offset : t;
+        const float y = edge == 2 ? -offset : edge == 3 ? 40 + offset : t;
+        AddBox(x, y, 1.8f, 1.8f, 3.8f + (i % 3) * 0.4f, concrete, false, 18);
+    }
     std::mt19937 rng(17);
-    std::uniform_real_distribution<float> pos(1, 41), size(0.25f, 0.75f);
-    for (int i = 0; i < 850; ++i)
+    std::uniform_real_distribution<float> pos(-10, 52), size(0.25f, 0.75f);
+    for (int i = 0; i < 1600; ++i)
     {
         float x = pos(rng), y = pos(rng);
         // Leave circulation corridors sparse. Decorative foliage has no collision.
@@ -299,7 +319,8 @@ Chapter1::Chapter1()
                           Distance({x, y}, m_Speaker) < 2;
         bool pen = x >= m_Observation.left && x <= m_Observation.right && y >= m_Observation.top &&
                    y <= m_Observation.bottom;
-        Plant plant{x, y, corridor ? 0.18f : size(rng) * 1.15f};
+        const float plantSize = corridor ? 0.2f : std::round(size(rng) * 8) / 8;
+        Plant plant{x, y, plantSize};
         if (!nearTarget && !pen && (!corridor || i % 7 == 0) && PlantClear(plant))
         {
             m_Plants.push_back(std::move(plant));
@@ -444,6 +465,15 @@ void Chapter1::Update(float dt, const bool* keys)
         {
             m_ReturnReminderShown = false;
         }
+        if (m_Player.x > 3)
+            m_BoundaryReminderShown = false;
+        if (dx < 0 && m_Player.x + dx < 1.5f && m_Player.y > 24 && m_Player.y < 27 &&
+            m_Quest != Quest::Leaving && !m_BoundaryReminderShown)
+        {
+            m_BoundaryReminderShown = true;
+            StartDialogue(Dialogue::BoundaryReminder);
+            return;
+        }
         if (dx < 0 && ReturnBlocked({m_Player.x + dx - 0.15f, m_Player.y}) &&
             !m_ReturnReminderShown)
         {
@@ -576,6 +606,24 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
         }
         return Project(x, y, height);
     };
+    if (b.kind == 18)
+    {
+        Vec2 p = Project(origin.x + b.w * 0.5f, origin.y + b.d * 0.5f);
+        const float h = b.h * m_Scale;
+        if (p.x < -100 || p.x > m_Width + 100 || p.y < -20 || p.y - h > m_Height)
+            return;
+        r.Rect(p.x - 4, p.y - h * 0.65f, 8, h * 0.65f, {0.25f, 0.22f, 0.16f});
+        for (int tier = 0; tier < 3; ++tier)
+        {
+            float top = p.y - h + tier * h * 0.18f;
+            float half = h * (0.23f + tier * 0.05f);
+            r.Triangle({p.x, top},
+                       {p.x - half, top + h * 0.48f},
+                       {p.x + half, top + h * 0.48f},
+                       {0.16f, 0.28f + tier * 0.025f, 0.18f});
+        }
+        return;
+    }
     float z = b.kind == 2 ? 3.1f : 0;
     Vec2 center = projectBox(origin.x + b.w * 0.5f, origin.y + b.d * 0.5f);
     if (center.x < -600 || center.x > m_Width + 600 || center.y < -600 || center.y > m_Height + 600)
@@ -1007,9 +1055,40 @@ void Chapter1::DrawUI(Renderer& r)
 void Chapter1::DrawTerrain(Renderer& r)
 {
     ProfileScope profileScope(ProfileMetric::Chapter1Terrain);
+    if (m_WarmedScale != m_Scale)
+    {
+        // Prepare static projections during the opening fade, not when leaving the shelter.
+        const Vec2 hidden{-100000, -100000};
+        for (const Box& box : m_Boxes)
+        {
+            for (unsigned variant = 0; variant < (box.kind == 16 ? 3u : 1u); ++variant)
+            {
+                const auto* model = ChapterModel(box.kind, box.w, box.d, variant);
+                if (model)
+                {
+                    const float scale = (std::min)(box.w / model->w, box.d / model->d);
+                    r.ResourceMesh(model->name,
+                                   hidden,
+                                   model->w * scale * GroundScale * m_Scale,
+                                   model->d * scale * GroundScale * m_Scale,
+                                   model->h * scale * GroundScale * m_Scale);
+                }
+                else if (box.kind >= 100)
+                    r.ResourceMesh(Chapter1BaseWalls[box.kind - 100].name,
+                                   hidden,
+                                   box.w * GroundScale * m_Scale,
+                                   box.d * GroundScale * m_Scale,
+                                   box.h * m_Scale);
+            }
+        }
+        for (float size : {0.2f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f})
+            r.ResourceMesh("Grass", hidden, size * m_Scale, size * m_Scale, size * m_Scale);
+        m_WarmedScale = m_Scale;
+    }
+
     // Muted paving, moss seams and floor slabs establish the abandoned garden district.
-    for (int y = 0; y < 40; ++y)
-        for (int x = 0; x < 42; ++x)
+    for (int y = -14; y < 54; ++y)
+        for (int x = -14; x < 56; ++x)
         {
             Vec2 p = Project(static_cast<float>(x), static_cast<float>(y));
             if (p.x < -80 || p.x > m_Width + 80 || p.y < -80 || p.y > m_Height + 100)
@@ -1086,7 +1165,6 @@ void Chapter1::DrawPlacedObject(Renderer& r, int type)
         Vec2 p = food ? m_FoodActor.WorldPosition() : m_SuppliesActor.WorldPosition();
         Color crate = food ? Color(0.61f, 0.43f, 0.21f) : Color(0.32f, 0.5f, 0.48f);
         DrawBox(r, {p.x - 0.4f, p.y - 0.35f, 0.8f, 0.7f, 0.5f, crate, false, 4});
-
     }
 }
 

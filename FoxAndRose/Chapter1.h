@@ -67,6 +67,7 @@ private:
         Encounter,
         Map,
         ReturnReminder,
+        BoundaryReminder,
         Argument
     };
 
@@ -84,6 +85,7 @@ private:
     bool m_CreatureDead = false, m_HasMap = false, m_Deposited = false;
     float m_DepartureTime = 0;
     float m_EntranceTime = 0;
+    float m_WarmedScale = 0;
     float m_MovePracticeDistance = 0;
     bool m_MoveHintActive = false;
     bool m_InventoryUnlocked = false;
@@ -101,6 +103,7 @@ private:
     void UpdateStory(float dt);
     bool ReturnBlocked(Vec2 p) const;
     bool m_ReturnReminderShown = false;
+    bool m_BoundaryReminderShown = false;
     void DrawMinimap(Renderer& r);
     void DrawObjectiveMarkers(Renderer& r, bool labels);
     bool DrawStoryUI(Renderer& r);
@@ -199,7 +202,7 @@ private:
     bool m_CameraReturning = false;
     Actor& m_StorageActor = m_Scene.Root().CreateChild<Actor>("Storage", Vec2{4.6f, 34});
     Actor& m_FoodActor = m_Scene.Root().CreateChild<Actor>("Food", Vec2{38, 5});
-    Actor& m_SuppliesActor = m_Scene.Root().CreateChild<Actor>("Supplies", Vec2{4, 5});
+    Actor& m_SuppliesActor = m_Scene.Root().CreateChild<Actor>("Supplies", Vec2{14.5f, 4.5f});
     Vec2& m_Storage = m_StorageActor.LocalPosition();
     Vec2& m_Food = m_FoodActor.LocalPosition();
     Vec2& m_Supplies = m_SuppliesActor.LocalPosition();

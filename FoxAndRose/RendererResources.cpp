@@ -101,6 +101,7 @@ bool Renderer::ResourceMesh(const std::string& name,
         };
 
         std::vector<Face> faces;
+        faces.reserve(source->second.size() / 3);
         const float yaw[] = {-0.785398f, 0.785398f, -2.356194f, 2.356194f};
         float rotation = direction >= 4   ? (direction - 4) * (6.283185307f / 16)
                          : direction >= 0 ? yaw[direction]
@@ -127,24 +128,90 @@ bool Renderer::ResourceMesh(const std::string& name,
                          {
                              return a.depth < b.depth;
                          });
-        std::vector<Vertex> projected;
-        projected.reserve(mesh.size());
+        ResourceProjection projected;
+        projected.vertices.reserve(mesh.size());
         for (const auto& face : faces)
         {
-            projected.insert(projected.end(), face.vertices, face.vertices + 3);
+            projected.vertices.insert(projected.vertices.end(), face.vertices, face.vertices + 3);
+            for (const Vertex& vertex : face.vertices)
+            {
+                projected.left = (std::min)(projected.left, vertex.x);
+                projected.right = (std::max)(projected.right, vertex.x);
+                projected.top = (std::min)(projected.top, vertex.y);
+                projected.bottom = (std::max)(projected.bottom, vertex.y);
+            }
         }
         if (m_ResourceProjections.size() >= 1024)
         {
-            m_ResourceProjections.clear();
+            // Evict one entry, not every cached model in a single frame.
+            m_ResourceProjections.erase(m_ResourceProjections.begin());
         }
         found = m_ResourceProjections.emplace(key.str(), std::move(projected)).first;
+    }
+    const auto& projection = found->second;
+    if (angle == 0 && m_UiOrigin.x == 0 && m_UiOrigin.y == 0 && m_UiScaleX == 1 &&
+        m_UiScaleY == 1 && m_UiShearY == 0)
+    {
+        if (top)
+            *top = origin.y + projection.top;
+        if (origin.x + projection.right < 0 || origin.x + projection.left > m_Width ||
+            origin.y + projection.bottom < 0 || origin.y + projection.top > m_Height)
+            return true;
+        if (origin.x + projection.left >= 0 && origin.x + projection.right <= m_Width &&
+            origin.y + projection.top >= 0 && origin.y + projection.bottom <= m_Height)
+        {
+            const size_t start = m_Vertices.size();
+            m_Vertices.resize(start + projection.vertices.size());
+            Vertex* output = m_Vertices.data() + start;
+            const Vertex* input = projection.vertices.data();
+            for (size_t i = 0; i < projection.vertices.size(); ++i)
+            {
+                Vertex vertex = input[i];
+                vertex.x += origin.x;
+                vertex.y += origin.y;
+                vertex.r *= tint.r;
+                vertex.g *= tint.g;
+                vertex.b *= tint.b;
+                vertex.a *= tint.a;
+                output[i] = vertex;
+            }
+            return true;
+        }
+        // Skip triangles wholly outside the viewport before uploading their vertices.
+        for (size_t i = 0; i < projection.vertices.size(); i += 3)
+        {
+            const Vertex* triangle = projection.vertices.data() + i;
+            bool left = true, right = true, above = true, below = true;
+            for (int j = 0; j < 3; ++j)
+            {
+                const float x = origin.x + triangle[j].x, y = origin.y + triangle[j].y;
+                left &= x < 0;
+                right &= x > m_Width;
+                above &= y < 0;
+                below &= y > m_Height;
+            }
+            if (left || right || above || below)
+                continue;
+            for (int j = 0; j < 3; ++j)
+            {
+                Vertex vertex = triangle[j];
+                vertex.x += origin.x;
+                vertex.y += origin.y;
+                vertex.r *= tint.r;
+                vertex.g *= tint.g;
+                vertex.b *= tint.b;
+                vertex.a *= tint.a;
+                m_Vertices.push_back(vertex);
+            }
+        }
+        return true;
     }
     float cs = std::cos(angle), sn = std::sin(angle);
     if (top)
     {
         *top = origin.y;
     }
-    for (Vertex vertex : found->second)
+    for (Vertex vertex : projection.vertices)
     {
         float x = vertex.x, y = vertex.y;
         vertex.x = origin.x + x * cs - y * sn;
