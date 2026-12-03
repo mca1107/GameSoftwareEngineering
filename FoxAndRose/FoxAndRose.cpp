@@ -107,6 +107,9 @@ InventoryStatus CurrentStatus()
                              : chapter1 ? chapter1->Status()
                                         : wilderness->Status();
     status.items[8] = (status.items[8] || Journey().axeOwned) ? 1 : 0;
+    status.meleeEquipped = Journey().axeEquipped && status.items[8] > 0;
+    status.rangedEquipped = Journey().stoneEquipped && status.items[0] > 0;
+    InventorySlots(status);
     status.skillsUnlocked[0] = Journey().dashUnlocked;
     return status;
 }
@@ -153,6 +156,7 @@ void FinishChapter1()
     }
     // Both normal completion and the debug shortcut grant the first map piece.
     Journey().mapPieces |= chapter1->Status().mapPieces | 1;
+    Journey().axeEquipped = true;
     Journey().axeOwned = true; // Normal departure and debug skip both grant the axe.
     Journey().Complete(1);
     chapter1->StopSound();
@@ -373,6 +377,11 @@ void Mouse(int button, int state, int x, int y)
 {
     mouseX = x;
     mouseY = y;
+    if (state == GLUT_UP && screen == Screen::Inventory && button == GLUT_LEFT_BUTTON)
+    {
+        ReleaseInventoryItem(width, height, x, y, CurrentStatus(), inventoryView);
+        return;
+    }
     if (state != GLUT_DOWN)
     {
         return;
@@ -650,6 +659,8 @@ void Tick(int)
             chapter1->StopSound();
         }
     }
+    if (screen == Screen::Playing && (chapter1 || chapter2 || wilderness))
+        (void)CurrentStatus(); // Record acquisition order even when the inventory is closed.
     PublishMonitoring();
     glutPostRedisplay();
     glutTimerFunc(16, Tick, 0);

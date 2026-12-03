@@ -314,6 +314,7 @@ inline void DrawStoryMapPiece(Renderer& r, int piece, float x, float y, float w,
 
 struct InventoryViewState
 {
+    int dragItem = -1, dragSource = -1;
     bool mapOpen = false;
     int selectedPiece = -1;
     int selectedItem = -1;

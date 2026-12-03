@@ -298,6 +298,13 @@ Chapter1::Chapter1()
     m_Creatures.push_back({{19, 4}, {19, 4}, 0, 0, false});
     m_Creatures.push_back({{22, 4}, {22, 4}, 2, 0, false});
     m_Creatures[1].bear = true;
+    for (const Box& box : m_Boxes)
+    {
+        if (box.kind == 14)
+            m_WeaponRack = {box.x + box.w * 0.5f, box.y + box.d * 0.5f};
+        if (box.kind == 20)
+            m_Gate = {box.x + box.w * 0.5f, box.y + box.d * 0.5f};
+    }
     BuildEnclosures();
     // Reuse wilderness tree meshes, with reproducible scattered positions and species.
     std::mt19937 treeRng(71);
@@ -375,12 +382,12 @@ bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
     return false;
 }
 
-bool Chapter1::ClearLine(Vec2 from, Vec2 to) const
+bool Chapter1::ClearLine(Vec2 from, Vec2 to, int ignoreKind) const
 {
     // Exact segment/AABB slab intersection prevents interaction through even thin walls.
     for (const Box& box : m_Boxes)
     {
-        if (box.kind == 20 && m_BarricadeBroken)
+        if (box.kind == ignoreKind || (box.kind == 20 && m_BarricadeBroken))
             continue;
         if (!box.solid)
             continue;
@@ -428,6 +435,11 @@ void Chapter1::Notify(const std::wstring& message)
 
 void Chapter1::Update(float dt, const bool* keys)
 {
+    if (Journey().axeEquipped)
+    {
+        m_EquipHintActive = false;
+        m_EquipLearned = true;
+    }
     m_Time += dt;
     if (m_EntranceTime < 1.2f)
     {
@@ -980,7 +992,7 @@ void Chapter1::Person(Renderer& r, Vec2 position, bool player)
         r.DrawModel(Renderer::Model::Axe,
                     {p.x, p.y - 25 * scale},
                     scale,
-                    3.6f + std::sin(m_BreakTime * 8) * 1.3f);
+                    -1.5707963f - (std::min)(1.0f, m_BreakTime / 0.55f) * 2.45f);
     r.Character(p,
                 scale * 0.76f,
                 player ? m_Facing : 0,
@@ -1368,7 +1380,14 @@ void Chapter1::DrawUI(Renderer& r)
         {
             Vec2 position = TargetPosition(target);
             Vec2 p = Project(position.x, position.y);
-            p.y -= (target == 3 ? 92 : target == 4 ? 46 : 48) * scale;
+            if (target == 5 || target == 6)
+            {
+                for (const Box& box : m_Boxes)
+                    if (box.kind == (target == 5 ? 20 : 14))
+                        p.y -= box.h * m_Scale + 18;
+            }
+            else
+                p.y -= (target == 3 ? 92 : target == 4 ? 46 : 48) * scale;
             if (m_InventoryUnlocked && !m_InventoryLearned && std::abs(p.x - player.x) < 34 &&
                 std::abs(p.y - (player.y - 94 * scale)) < 36)
             {
@@ -1376,10 +1395,17 @@ void Chapter1::DrawUI(Renderer& r)
             }
             DrawKeyIcon(r, p, L"F");
         }
-        if (m_InventoryUnlocked && !m_InventoryLearned)
+        if (m_InventoryUnlocked && !m_InventoryLearned && !m_EquipHintActive)
         {
             DrawKeyIcon(r, {player.x, player.y - 94 * scale}, L"E");
         }
+    }
+    if (m_EquipHintActive && !Journey().axeEquipped)
+    {
+        Vec2 p = Project(m_Player.x, m_Player.y);
+        p.y -= 108 * m_Scale / 30;
+        DrawKeyIcon(r, {p.x - 20, p.y}, L"E");
+        DrawCursorGuide(r, {p.x + 18, p.y - 12});
     }
     if (m_MoveHintActive)
     {
