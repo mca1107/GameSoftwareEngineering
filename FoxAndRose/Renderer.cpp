@@ -82,6 +82,8 @@ Renderer::Renderer(int width, int height)
                           sizeof(Vertex),
                           reinterpret_cast<void*>(offsetof(Vertex, material)));
     m_Textured = glGetUniformLocation(m_Program, "u_Textured");
+    m_ModelOrigin = glGetUniformLocation(m_Program, "u_ModelOrigin");
+    m_ModelTint = glGetUniformLocation(m_Program, "u_ModelTint");
     glUseProgram(m_Program);
     glUniform1i(glGetUniformLocation(m_Program, "u_Texture"), 0);
     m_Initialized = m_VAO != 0 && m_VBO != 0;
@@ -95,6 +97,13 @@ Renderer::Renderer(int width, int height)
 
 Renderer::~Renderer()
 {
+    for (const auto& entry : m_ResourceProjections)
+    {
+        if (entry.second.vbo)
+            glDeleteBuffers(1, &entry.second.vbo);
+        if (entry.second.vao)
+            glDeleteVertexArrays(1, &entry.second.vao);
+    }
     DeleteTargets();
     if (m_PostProgram)
         glDeleteProgram(m_PostProgram);
@@ -191,6 +200,8 @@ void Renderer::Submit(const Vertex* vertices, size_t count, GLuint texture, int 
     }
     glUseProgram(m_Program);
     glUniform2f(m_Viewport, static_cast<float>(m_Width), static_cast<float>(m_Height));
+    glUniform2f(m_ModelOrigin, 0, 0);
+    glUniform4f(m_ModelTint, 1, 1, 1, 1);
     glUniform1f(glGetUniformLocation(m_Program, "u_Time"), m_Time);
     glUniform1i(m_Textured, texture ? textureMode : 0);
     glActiveTexture(GL_TEXTURE0);

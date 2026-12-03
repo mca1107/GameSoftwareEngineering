@@ -141,9 +141,52 @@ bool Renderer::ResourceMesh(const std::string& name,
                 projected.bottom = (std::max)(projected.bottom, vertex.y);
             }
         }
+        // Static scenery is uploaded once. Repeated crate layers only change the origin.
+        if (m_Initialized && m_ModelOrigin >= 0 && m_ModelTint >= 0 &&
+            (name.compare(0, 9, "Chapter1/") == 0 || name == "Pine" || name == "RoundTree"))
+        {
+            glGenVertexArrays(1, &projected.vao);
+            glGenBuffers(1, &projected.vbo);
+            glBindVertexArray(projected.vao);
+            glBindBuffer(GL_ARRAY_BUFFER, projected.vbo);
+            glBufferData(GL_ARRAY_BUFFER,
+                         projected.vertices.size() * sizeof(Vertex),
+                         projected.vertices.data(),
+                         GL_STATIC_DRAW);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex), nullptr);
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1,
+                                  2,
+                                  GL_FLOAT,
+                                  GL_FALSE,
+                                  sizeof(Vertex),
+                                  reinterpret_cast<void*>(offsetof(Vertex, u)));
+            glEnableVertexAttribArray(2);
+            glVertexAttribPointer(2,
+                                  4,
+                                  GL_FLOAT,
+                                  GL_FALSE,
+                                  sizeof(Vertex),
+                                  reinterpret_cast<void*>(offsetof(Vertex, r)));
+            glEnableVertexAttribArray(3);
+            glVertexAttribPointer(3,
+                                  1,
+                                  GL_FLOAT,
+                                  GL_FALSE,
+                                  sizeof(Vertex),
+                                  reinterpret_cast<void*>(offsetof(Vertex, material)));
+            glBindVertexArray(m_VAO);
+            glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
+        }
         if (m_ResourceProjections.size() >= 1024)
         {
             // Evict one entry, not every cached model in a single frame.
+            const auto& evicted = m_ResourceProjections.begin()->second;
+            if (evicted.vbo)
+                glDeleteBuffers(1, &evicted.vbo);
+            if (evicted.vao)
+                glDeleteVertexArrays(1, &evicted.vao);
             m_ResourceProjections.erase(m_ResourceProjections.begin());
         }
         found = m_ResourceProjections.emplace(key.str(), std::move(projected)).first;
@@ -157,6 +200,23 @@ bool Renderer::ResourceMesh(const std::string& name,
         if (origin.x + projection.right < 0 || origin.x + projection.left > m_Width ||
             origin.y + projection.bottom < 0 || origin.y + projection.top > m_Height)
             return true;
+        if (projection.vao && projection.vbo)
+        {
+            Flush(); // Preserve the existing painter order across CPU and cached geometry.
+            glUseProgram(m_Program);
+            glUniform2f(m_Viewport, static_cast<float>(m_Width), static_cast<float>(m_Height));
+            glUniform2f(m_ModelOrigin, origin.x, origin.y);
+            glUniform4f(m_ModelTint, tint.r, tint.g, tint.b, tint.a);
+            glUniform1i(m_Textured, 0);
+            glUniform1f(glGetUniformLocation(m_Program, "u_Time"), m_Time);
+            glBindVertexArray(projection.vao);
+            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(projection.vertices.size()));
+            glUniform2f(m_ModelOrigin, 0, 0);
+            glUniform4f(m_ModelTint, 1, 1, 1, 1);
+            glBindVertexArray(m_VAO);
+            glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
+            return true;
+        }
         if (origin.x + projection.left >= 0 && origin.x + projection.right <= m_Width &&
             origin.y + projection.top >= 0 && origin.y + projection.bottom <= m_Height)
         {

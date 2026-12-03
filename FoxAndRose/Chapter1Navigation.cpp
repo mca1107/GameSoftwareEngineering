@@ -133,7 +133,7 @@ void Chapter1::DrawMinimap(Renderer& r)
     }
     for (const Box& box : m_Boxes)
     {
-        if (box.kind == 18)
+        if ((box.kind == 18 || box.kind == 19))
             continue;
         Color color = box.kind == 8    ? Color(0.12f, 0.16f, 0.17f)
                       : box.kind == 7  ? Color(0.62f, 0.75f, 0.77f)
