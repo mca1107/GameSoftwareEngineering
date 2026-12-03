@@ -79,14 +79,18 @@ struct InventoryLayout
         cell = (std::min)((w * 0.55f - 32) / 5, (h - 130 - 5 * 8 - 20) / 6);
         gridLeft = left + w - 28 - cell * 5 - 32;
         gridTop = top + 74;
-        gearX = gridLeft - 84;
+        gearX = gridLeft - cell - 28;
+    }
+
+    float GearY(int gear) const
+    {
+        return top + 88 + gear * (cell + 14);
     }
 
     int Hit(float x, float y) const
     {
         for (int gear = 0; gear < 2; ++gear)
-            if (x >= gearX && x < gearX + 56 && y >= top + 88 + gear * 82 &&
-                y < top + 144 + gear * 82)
+            if (x >= gearX && x < gearX + cell && y >= GearY(gear) && y < GearY(gear) + cell)
                 return -2 - gear;
         for (int slot = 0; slot < 30; ++slot)
         {
@@ -102,10 +106,18 @@ struct InventoryLayout
 inline void DrawEquipmentItem(Renderer& r, int item, Vec2 center, float scale = 1)
 {
     if (item == 8)
-        r.DrawModel(
-            Renderer::Model::Axe, {center.x - 10 * scale, center.y + 10 * scale}, scale, -0.9f);
+        r.DrawModelCentered(Renderer::Model::Axe, center, scale, -0.9f);
     if (item == 0)
-        r.Ellipse(center, 13 * scale, 9 * scale, {0.55f, 0.58f, 0.53f});
+    {
+        r.Ellipse({center.x - 5.5f * scale, center.y + 3 * scale},
+                  11 * scale,
+                  8 * scale,
+                  {0.43f, 0.47f, 0.44f});
+        r.Ellipse({center.x + 6.5f * scale, center.y - 4 * scale},
+                  10 * scale,
+                  7 * scale,
+                  {0.65f, 0.67f, 0.58f});
+    }
 }
 
 inline bool ReleaseInventoryItem(
@@ -202,8 +214,7 @@ inline void DrawInventoryPanel(Renderer& r,
         float cx = x + cell * 0.5f, cy = y + cell * 0.42f, s = cell / 64;
         if (i == 0)
         {
-            r.Ellipse({cx - 6 * s, cy + 3 * s}, 11 * s, 8 * s, {0.43f, 0.47f, 0.44f});
-            r.Ellipse({cx + 6 * s, cy - 4 * s}, 10 * s, 7 * s, {0.65f, 0.67f, 0.58f});
+            DrawEquipmentItem(r, i, {cx, y + cell * 0.5f}, s);
         }
         else if (i == 1)
         {
@@ -240,7 +251,7 @@ inline void DrawInventoryPanel(Renderer& r,
         }
         else if (i == 8)
         {
-            r.DrawModel(Renderer::Model::Axe, {cx - 12 * s, cy + 12 * s}, s, -0.9f);
+            DrawEquipmentItem(r, i, {cx, y + cell * 0.5f}, s);
         }
         else
         {
@@ -264,8 +275,15 @@ inline void DrawInventoryPanel(Renderer& r,
                 r.Ellipse({cx, cy + loop * 4 * s}, 9 * s, 3 * s, theme.slot);
             }
         }
-        std::wstring count = std::to_wstring(status.items[i]);
-        r.Text(x + cell * 0.5f, y + cell - 13, count, {1, 0.93f, 0.7f}, 1, true, true);
+        if (i != 8)
+            r.Text(x + cell - 5,
+                   y + cell - 5,
+                   std::to_wstring(status.items[i]),
+                   {1, 0.93f, 0.7f},
+                   1,
+                   false,
+                   false,
+                   true);
     }
     float cx = (left + 28 + gridLeft - 24) * 0.5f;
     if (status.equipTutorial)
@@ -274,25 +292,29 @@ inline void DrawInventoryPanel(Renderer& r,
     r.Character({(left + 28 + layout.gearX) * 0.5f, top + 220}, 1.65f, 0, 0, false);
     for (int gear = 0; gear < 2; ++gear)
     {
-        const float gx = layout.gearX, gy = top + 88 + gear * 82;
+        const float gx = layout.gearX, gy = layout.GearY(gear);
         const bool equipped = gear == 0 ? status.meleeEquipped : status.rangedEquipped;
-        r.Text(
-            gx + 28, gy - 13, gear == 0 ? L"근접 무기" : L"원거리 무기", Color(), 0.7f, true, true);
-        r.Rect(gx, gy, 56, 56, status.equipTutorial && gear == 0 ? theme.highlight : theme.border);
-        r.Rect(gx + 2, gy + 2, 52, 52, theme.slot);
+        r.Rect(
+            gx, gy, cell, cell, status.equipTutorial && gear == 0 ? theme.highlight : theme.border);
+        r.Rect(gx + 1, gy + 1, cell - 2, cell - 2, theme.slot);
         if (equipped && view.dragSource != -2 - gear)
         {
-            DrawEquipmentItem(r, gear == 0 ? 8 : 0, {gx + 28, gy + 26});
+            DrawEquipmentItem(
+                r, gear == 0 ? 8 : 0, {gx + cell * 0.5f, gy + cell * 0.5f}, cell / 64);
             if (gear == 1)
-                r.Text(
-                    gx + 28, gy + 46, std::to_wstring(status.items[0]), Color(), 0.8f, true, true);
+                r.Text(gx + cell - 5,
+                       gy + cell - 5,
+                       std::to_wstring(status.items[0]),
+                       {1, 0.93f, 0.7f},
+                       1,
+                       false,
+                       false,
+                       true);
         }
-        if (equipped && mouseX >= gx && mouseX < gx + 56 && mouseY >= gy && mouseY < gy + 56)
-            r.Text(gx + 28, gy + 65, gear == 0 ? L"도끼" : L"돌", Color(), 0.75f, true, true);
     }
     if (view.dragItem >= 0)
         DrawEquipmentItem(
-            r, view.dragItem, {static_cast<float>(mouseX), static_cast<float>(mouseY)}, 1.2f);
+            r, view.dragItem, {static_cast<float>(mouseX), static_cast<float>(mouseY)}, cell / 64);
     r.Text(left + 28,
            top + 264,
            L"LV " + std::to_wstring(status.level),

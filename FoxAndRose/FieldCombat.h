@@ -123,7 +123,7 @@ public:
 
     static bool InChapter1Refuge(Vec2 p, float radius = 0)
     {
-        return WorldMap::Distance(p, SharedWorldMap().regions[0]) < 18.0f + radius;
+        return WorldMap::Distance(p, SharedWorldMap().Chapter1Spawn()) < 11.0f + radius;
     }
 
     bool IsChasing(const Unit& unit, Vec2 player) const
@@ -254,8 +254,7 @@ public:
 
     void Respawn(Vec2& player)
     {
-        player = SharedWorldMap().regions[0];
-        player.y += 2.5f;
+        player = SharedWorldMap().Chapter1Spawn();
         stats.hp = stats.maxHp;
         invulnerable = 3;
         knockbackTime = 0;

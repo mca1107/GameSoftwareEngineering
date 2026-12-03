@@ -417,7 +417,8 @@ void Renderer::Text(float x,
                     Color c,
                     float scale,
                     bool centered,
-                    bool verticallyCentered)
+                    bool verticallyCentered,
+                    bool bottomRight)
 {
     if (text.empty())
         return;
@@ -440,6 +441,11 @@ void Renderer::Text(float x,
     if (!t.texture)
         return;
     float w = static_cast<float>(t.width) * scale, h = static_cast<float>(t.height) * scale;
+    if (bottomRight)
+    {
+        x -= w;
+        y -= h;
+    }
     if (centered)
     {
         x -= w * 0.5f;

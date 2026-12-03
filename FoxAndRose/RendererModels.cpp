@@ -273,6 +273,27 @@ void Renderer::CreateModels()
     m_Vertices.clear();
 }
 
+void Renderer::DrawModelCentered(Model model, Vec2 center, float scale, float angle)
+{
+    const auto& vertices = m_Models[static_cast<int>(model)];
+    if (vertices.empty())
+        return;
+    float cosine = std::cos(angle), sine = std::sin(angle);
+    float left = 1e9f, right = -1e9f, top = 1e9f, bottom = -1e9f;
+    for (const auto& v : vertices)
+    {
+        float x = v.x * cosine - v.y * sine, y = v.x * sine + v.y * cosine;
+        left = (std::min)(left, x);
+        right = (std::max)(right, x);
+        top = (std::min)(top, y);
+        bottom = (std::max)(bottom, y);
+    }
+    DrawModel(model,
+              {center.x - (left + right) * scale * 0.5f, center.y - (top + bottom) * scale * 0.5f},
+              scale,
+              angle);
+}
+
 void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, float opacity)
 {
     ProfileScope profileScope(ProfileMetric::RendererModelDraw);

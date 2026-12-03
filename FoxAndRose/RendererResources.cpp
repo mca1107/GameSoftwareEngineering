@@ -70,6 +70,7 @@ void Renderer::LoadResourceMeshes()
     load(L"meshes.far");
     load(L"architecture.far");
     load(L"chapter1.far");
+    load(L"wilderness_exit.far");
     std::cout << "Resources: loaded " << m_ResourceMeshes.size() << " mesh frames.\n";
 }
 
@@ -143,7 +144,8 @@ bool Renderer::ResourceMesh(const std::string& name,
         }
         // Static scenery is uploaded once. Repeated crate layers only change the origin.
         if (m_Initialized && m_ModelOrigin >= 0 && m_ModelTint >= 0 &&
-            (name.compare(0, 9, "Chapter1/") == 0 || name == "Pine" || name == "RoundTree"))
+            (name.compare(0, 9, "Chapter1/") == 0 || name.compare(0, 9, "WildExit/") == 0 ||
+             name == "Pine" || name == "RoundTree"))
         {
             glGenVertexArrays(1, &projected.vao);
             glGenBuffers(1, &projected.vbo);
