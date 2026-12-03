@@ -18,7 +18,7 @@ float Length(Vec2 a, Vec2 b)
 void Chapter1::BuildEnclosures()
 {
     const Color concrete{0.32f, 0.38f, 0.34f}, metal{0.4f, 0.5f, 0.46f};
-    AddBox(17, 1, 7, 0.3f, 1.8f, concrete);
+
     // Transparent west and south faces match the L-shaped observation fence.
     AddBox(17, 1, 0.15f, 7, 1.7f, metal, true, 7);
     AddBox(17, 7.85f, 7, 0.15f, 1.7f, metal, true, 7);
@@ -38,7 +38,7 @@ void Chapter1::UpdateCreatures(float dt)
         (m_Player.x > 31.4f && m_Player.x < 40.6f && m_Player.y > 1.4f && m_Player.y < 28.6f);
     // West and south approaches cover both supply routes. Include the western
     // pickup area so a detour around the far building cannot skip the introduction.
-    bool westernApproach = m_Player.x >= 1 && m_Player.x < 17 && m_Player.y >= 1 && m_Player.y < 14;
+    bool westernApproach = m_Player.x >= 12 && m_Player.x < 17 && m_Player.y >= 1 && m_Player.y < 8;
     bool southernApproach =
         m_Player.x >= 17 && m_Player.x <= 24 && m_Player.y >= 8 && m_Player.y <= 20;
     if ((westernApproach || southernApproach || enteringStore) && !m_EncounterSeen &&

@@ -127,10 +127,14 @@ void Chapter1::DrawMinimap(Renderer& r)
     area(31.4f, 1.4f, 9.2f, 27.2f, {0.32f, 0.37f, 0.31f});
     for (size_t i = 0; i < m_Plants.size(); i += 12)
     {
+        if (m_Plants[i].x < 1 || m_Plants[i].x > 41 || m_Plants[i].y < 1 || m_Plants[i].y > 39)
+            continue;
         r.Ellipse(map({m_Plants[i].x, m_Plants[i].y}), 1.1f, 0.7f, {0.33f, 0.47f, 0.26f});
     }
     for (const Box& box : m_Boxes)
     {
+        if (box.kind == 18)
+            continue;
         Color color = box.kind == 8    ? Color(0.12f, 0.16f, 0.17f)
                       : box.kind == 7  ? Color(0.62f, 0.75f, 0.77f)
                       : box.kind == 9  ? Color(0.55f, 0.41f, 0.25f)
