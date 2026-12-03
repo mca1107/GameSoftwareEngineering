@@ -148,6 +148,11 @@ public:
     {
         if (!Journey().attackUnlocked || stats.hp <= 0 || m_AttackTimer > 0)
             return false;
+        if ((ranged && !Journey().stoneEquipped) || (!ranged && !Journey().axeEquipped))
+        {
+            Notify(L"인벤토리에서 무기를 장착하세요.");
+            return false;
+        }
         aim = Direction(player, target);
         if (ranged)
         {

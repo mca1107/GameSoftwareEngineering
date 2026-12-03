@@ -27,6 +27,10 @@ Vec2 Chapter1::TargetRadii(int target, float expansion) const
     {
         body = {42, 12};
     }
+    if (target == 5 || target == 6)
+        for (const Box& box : m_Boxes)
+            if (box.kind == (target == 5 ? 20 : 14))
+                body = {(box.w + box.d) * GroundScale * 15, (box.w + box.d) * GroundScale * 7.5f};
     float margin = target == 5 ? 1.0f : 2.0f / 3.0f;
     float scale = m_Scale / 30;
     return {(body.x + 22 * expansion * margin) * scale, (body.y + 9 * expansion * margin) * scale};

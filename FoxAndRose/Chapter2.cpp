@@ -299,6 +299,11 @@ void Chapter2::Click(bool ranged, int x, int y)
             Respawn();
         return;
     }
+    if ((ranged && !Journey().stoneEquipped) || (!ranged && !Journey().axeEquipped))
+    {
+        Notify(L"인벤토리에서 무기를 장착하세요.");
+        return;
+    }
     if (m_AttackTimer > 0)
         return;
     Vec2 target = Unproject(x, y);

@@ -40,6 +40,7 @@ public:
             result.items[3] = m_HasFood ? 1 : 0;
             result.items[4] = m_HasSupplies ? 1 : 0;
         }
+        result.equipTutorial = m_EquipHintActive && !Journey().axeEquipped;
         result.items[8] = m_HasAxe ? 1 : 0;
         result.mapPieces = m_HasMap ? 1u : 0u;
         return result;
@@ -107,6 +108,7 @@ private:
     bool ReturnBlocked(Vec2 p) const;
     bool m_ReturnReminderShown = false;
     bool m_BoundaryReminderShown = false;
+    bool m_EquipHintActive = false, m_EquipLearned = false;
     bool m_HasAxe = false, m_BarricadeBroken = false, m_WorldDrawing = false;
     float m_BreakTime = 0;
     Vec2 m_WeaponRack{7, 31.6f}, m_Gate{2.7f, 25.5f};
@@ -232,7 +234,7 @@ private:
     void Building(float x, float y, float w, float d);
     bool Blocked(Vec2 point, float radius = 0.28f, bool enclosedActor = false) const;
     void BuildEnclosures();
-    bool ClearLine(Vec2 from, Vec2 to) const;
+    bool ClearLine(Vec2 from, Vec2 to, int ignoreKind = -1) const;
     Vec2 TargetRadii(int target, float expansion = 1.4f) const;
     int Target() const;
     Vec2 TargetPosition(int target) const;
