@@ -91,7 +91,10 @@ const std::vector<Chapter1::DialogueLine>& Chapter1::DialogueLines() const
     static const std::vector<DialogueLine> boundary = {
         {L"여우", L"바깥엔 뭐가 있을지 몰라, 가지 말자.", false, true}};
     static const std::vector<DialogueLine> takeAxe = {
-        {L"여우", L"이 도끼로 길을 막은 바리게이트를 부수고 나가자.", false, true}};
+        {L"여우",
+         L"이곳을 나가려면 출구의 바리게이트를 부숴야 해. 이 도끼면 되겠지.",
+         false,
+         true}};
     static const std::vector<DialogueLine> empty;
     switch (m_Dialogue)
     {
@@ -177,7 +180,12 @@ int Chapter1::Target() const
         Vec2 radius = TargetRadii(target);
         float nx = (player.x - center.x) / radius.x, ny = (player.y - center.y) / radius.y;
         // Use the maximum pulse extent so availability does not flicker with animation.
-        if (nx * nx + ny * ny <= 1 && distance < nearest && ClearLine(m_Player, p))
+        if (nx * nx + ny * ny <= 1 && distance < nearest &&
+            ClearLine(m_Player,
+                      p,
+                      target == 5   ? 20
+                      : target == 6 ? 14
+                                    : -1))
         {
             nearest = distance;
             result = target;
@@ -244,6 +252,13 @@ void Chapter1::Interact()
         StartDialogue(Dialogue::TakeAxe);
         break;
     case 5:
+        if (!Journey().axeEquipped)
+        {
+            m_EquipHintActive = !m_EquipLearned;
+            return;
+        }
+        m_EquipHintActive = false;
+        m_Facing = 1;
         m_Quest = Quest::Breaking;
         m_BreakTime = 0;
         m_DepartureStart = m_Player;

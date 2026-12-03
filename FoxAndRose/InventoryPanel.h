@@ -8,6 +8,7 @@
 
 struct InventoryStatus
 {
+    bool meleeEquipped = false, rangedEquipped = false, equipTutorial = false;
     int level = 1;
     int experience = 0;
     int attack = 18;
@@ -21,6 +22,125 @@ struct InventoryStatus
     std::array<int, 9> items{};
     unsigned mapPieces = 0;
 };
+
+// Logical slots persist across redraws. Counts remain owned by the game systems.
+struct InventorySlotOrder
+{
+    std::array<int, 30> slots;
+
+    InventorySlotOrder()
+    {
+        slots.fill(-1);
+    }
+};
+
+inline InventorySlotOrder& InventoryOrder()
+{
+    static InventorySlotOrder order;
+    return order;
+}
+
+inline const std::array<int, 30>& InventorySlots(const InventoryStatus& status)
+{
+    auto& slots = InventoryOrder().slots;
+    auto carried = [&](int id)
+    {
+        return id >= 0 && id < static_cast<int>(status.items.size()) && status.items[id] > 0 &&
+               !(id == 8 && status.meleeEquipped) && !(id == 0 && status.rangedEquipped);
+    };
+    for (int& id : slots)
+        if (!carried(id))
+            id = -1;
+    for (int id = 0; id < static_cast<int>(status.items.size()); ++id)
+    {
+        if (!carried(id) || std::find(slots.begin(), slots.end(), id) != slots.end())
+            continue;
+        const bool story = id == 3 || id == 4;
+        for (int slot = story ? 20 : 0; slot < (story ? 30 : 20); ++slot)
+            if (slots[slot] < 0)
+            {
+                slots[slot] = id;
+                break;
+            }
+    }
+    return slots;
+}
+
+struct InventoryLayout
+{
+    float left, top, cell, gridLeft, gridTop, gearX;
+
+    explicit InventoryLayout(int width, int height)
+    {
+        const float w = (std::min)(900.0f, width - 48.0f), h = (std::min)(610.0f, height - 48.0f);
+        left = (width - w) * 0.5f;
+        top = (height - h) * 0.5f;
+        cell = (std::min)((w * 0.55f - 32) / 5, (h - 130 - 5 * 8 - 20) / 6);
+        gridLeft = left + w - 28 - cell * 5 - 32;
+        gridTop = top + 74;
+        gearX = gridLeft - 84;
+    }
+
+    int Hit(float x, float y) const
+    {
+        for (int gear = 0; gear < 2; ++gear)
+            if (x >= gearX && x < gearX + 56 && y >= top + 88 + gear * 82 &&
+                y < top + 144 + gear * 82)
+                return -2 - gear;
+        for (int slot = 0; slot < 30; ++slot)
+        {
+            float sx = gridLeft + (slot % 5) * (cell + 8);
+            float sy = gridTop + (slot / 5) * (cell + 8) + (slot >= 20 ? 20 : 0);
+            if (x >= sx && x < sx + cell && y >= sy && y < sy + cell)
+                return slot;
+        }
+        return -1;
+    }
+};
+
+inline void DrawEquipmentItem(Renderer& r, int item, Vec2 center, float scale = 1)
+{
+    if (item == 8)
+        r.DrawModel(
+            Renderer::Model::Axe, {center.x - 10 * scale, center.y + 10 * scale}, scale, -0.9f);
+    if (item == 0)
+        r.Ellipse(center, 13 * scale, 9 * scale, {0.55f, 0.58f, 0.53f});
+}
+
+inline bool ReleaseInventoryItem(
+    int width, int height, int x, int y, const InventoryStatus& status, InventoryViewState& view)
+{
+    const int item = view.dragItem, source = view.dragSource;
+    view.dragItem = view.dragSource = -1;
+    if ((item != 8 && item != 0) || status.items[item] <= 0 || view.mapOpen ||
+        view.selectedItem >= 0)
+        return false;
+    const int target =
+        InventoryLayout(width, height).Hit(static_cast<float>(x), static_cast<float>(y));
+    auto& slots = InventoryOrder().slots;
+    if ((target == -2 && item == 8) || (target == -3 && item == 0))
+    {
+        if (item == 8)
+            Journey().axeEquipped = true;
+        else
+            Journey().stoneEquipped = true;
+        if (source >= 0)
+            slots[source] = -1;
+        return true;
+    }
+    if (target >= 0 && target < 20 && (slots[target] < 0 || target == source))
+    {
+        if (source >= 0)
+            slots[source] = -1;
+        if (source == -2)
+            Journey().axeEquipped = false;
+        if (source == -3)
+            Journey().stoneEquipped = false;
+        slots[target] = item;
+        return true;
+    }
+    return false;
+}
 
 // Keep colors separate from layout so future levels can supply their own palette.
 struct InventoryTheme
@@ -61,15 +181,11 @@ inline void DrawInventoryPanel(Renderer& r,
                                      L"통나무",
                                      L"로프",
                                      L"도끼"};
+    const auto& slots = InventorySlots(status);
     for (int slot = 0; slot < 30; ++slot)
     {
         // First twenty slots are ordinary items; the last ten are story-only.
-        int i = slot < 3    ? slot
-                : slot == 3 ? 5
-                : slot == 4 ? 6
-                : slot == 5 ? 7
-                : slot == 6 ? 8
-                            : (slot >= 20 && slot < 22 ? slot - 17 : -1);
+        int i = slots[slot];
         float x = gridLeft + (slot % 5) * (cell + 8);
         float y = gridTop + (slot / 5) * (cell + 8) + (slot >= 20 ? 20 : 0);
         bool occupied = i >= 0 && i < static_cast<int>(status.items.size()) && status.items[i] > 0;
@@ -79,7 +195,7 @@ inline void DrawInventoryPanel(Renderer& r,
             hovered = i;
         r.Rect(x, y, cell, cell, hover ? theme.highlight : theme.border);
         r.Rect(x + 1, y + 1, cell - 2, cell - 2, theme.slot);
-        if (!occupied)
+        if (!occupied || (view.dragItem == i && view.dragSource == slot))
             continue;
         float cx = x + cell * 0.5f, cy = y + cell * 0.42f, s = cell / 64;
         if (i == 0)
@@ -150,7 +266,31 @@ inline void DrawInventoryPanel(Renderer& r,
         r.Text(x + cell * 0.5f, y + cell - 13, count, {1, 0.93f, 0.7f}, 1, true, true);
     }
     float cx = (left + 28 + gridLeft - 24) * 0.5f;
-    r.Character({cx, top + 220}, 1.65f, 0, 0, false);
+    if (status.equipTutorial)
+        r.Text(left + 28, top + 54, L"도끼를 근접 무기 칸으로 드래그", theme.highlight, 0.7f);
+    const InventoryLayout layout(width, height);
+    r.Character({(left + 28 + layout.gearX) * 0.5f, top + 220}, 1.65f, 0, 0, false);
+    for (int gear = 0; gear < 2; ++gear)
+    {
+        const float gx = layout.gearX, gy = top + 88 + gear * 82;
+        const bool equipped = gear == 0 ? status.meleeEquipped : status.rangedEquipped;
+        r.Text(
+            gx + 28, gy - 13, gear == 0 ? L"근접 무기" : L"원거리 무기", Color(), 0.7f, true, true);
+        r.Rect(gx, gy, 56, 56, status.equipTutorial && gear == 0 ? theme.highlight : theme.border);
+        r.Rect(gx + 2, gy + 2, 52, 52, theme.slot);
+        if (equipped && view.dragSource != -2 - gear)
+        {
+            DrawEquipmentItem(r, gear == 0 ? 8 : 0, {gx + 28, gy + 26});
+            if (gear == 1)
+                r.Text(
+                    gx + 28, gy + 46, std::to_wstring(status.items[0]), Color(), 0.8f, true, true);
+        }
+        if (equipped && mouseX >= gx && mouseX < gx + 56 && mouseY >= gy && mouseY < gy + 56)
+            r.Text(gx + 28, gy + 65, gear == 0 ? L"도끼" : L"돌", Color(), 0.75f, true, true);
+    }
+    if (view.dragItem >= 0)
+        DrawEquipmentItem(
+            r, view.dragItem, {static_cast<float>(mouseX), static_cast<float>(mouseY)}, 1.2f);
     r.Text(left + 28,
            top + 264,
            L"LV " + std::to_wstring(status.level),
@@ -304,7 +444,7 @@ inline void DrawInventoryPanel(Renderer& r,
         drawEffect(L"", status.effects, false);
     }
 
-    if (!tooltip.empty())
+    if (!tooltip.empty() && view.dragItem < 0)
     {
         float tooltipWidth = tooltip == L"대쉬" ? 320.0f : 206.0f;
         auto detailLines = r.WrapText(detail, tooltipWidth - 24, 0.85f);
@@ -379,15 +519,17 @@ inline void ClickInventoryPanel(int width,
         view.selectedPiece = -1;
         return;
     }
-    for (int i = 3; i <= 4; ++i)
+    const int slot =
+        InventoryLayout(width, height).Hit(static_cast<float>(mouseX), static_cast<float>(mouseY));
+    int item = slot >= 0                             ? InventorySlots(status)[slot]
+               : slot == -2 && status.meleeEquipped  ? 8
+               : slot == -3 && status.rangedEquipped ? 0
+                                                     : -1;
+    if (item == 0 || item == 8)
     {
-        int slot = i + 17;
-        float x = gridLeft + (slot % 5) * (cell + 8);
-        float y = gridTop + (slot / 5) * (cell + 8) + 20;
-        if (status.items[i] > 0 && mouseX >= x && mouseX < x + cell && mouseY >= y &&
-            mouseY < y + cell)
-        {
-            view.selectedItem = i;
-        }
+        view.dragItem = item;
+        view.dragSource = slot;
     }
+    else if (item == 3 || item == 4)
+        view.selectedItem = item;
 }

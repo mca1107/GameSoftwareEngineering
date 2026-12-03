@@ -187,3 +187,10 @@ inline Vec2 PlaceGuideIcon(float width,
     }
     return result;
 }
+
+inline void DrawCursorGuide(Renderer& r, Vec2 p)
+{
+    r.Triangle(p, {p.x + 3, p.y + 27}, {p.x + 20, p.y + 19}, {0.1f, 0.12f, 0.13f});
+    r.Triangle({p.x + 2, p.y + 3}, {p.x + 5, p.y + 22}, {p.x + 16, p.y + 17}, {1, 1, 1});
+    r.Line({p.x + 10, p.y + 17}, {p.x + 16, p.y + 29}, 5, {1, 1, 1});
+}
