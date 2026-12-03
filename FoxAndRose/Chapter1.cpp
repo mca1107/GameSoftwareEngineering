@@ -154,7 +154,8 @@ void Chapter1::AddBox(float x, float y, float w, float d, float h, Color c, bool
         {
             scale = w > d ? w / model->w : d / model->d;
         }
-        if (kind != 16)
+        // Buildings fit their ground footprint; height follows the same scale.
+        if (kind != 16 && kind != 8)
         {
             scale = (std::min)(scale, h / (model->h * GroundScale));
         }
@@ -227,11 +228,14 @@ Chapter1::Chapter1()
             {
                 for (int column = 0; column < columns; ++column)
                 {
-                    AddBox(x + column,
-                           y + row * 0.9f,
+                    const int variation = (row * 7 + column * 11) % 5;
+                    const float setback = (row % 3) * 0.08f;
+                    const float stackHeight = minimumHeight + (variation - 2) * 0.65f;
+                    AddBox(x + column + setback,
+                           y + row * 0.9f + (column % 2) * 0.07f,
                            0.96f,
                            0.86f,
-                           minimumHeight + ((row + column) % 3) * 0.35f,
+                           stackHeight,
                            crates,
                            true,
                            16);
@@ -258,9 +262,9 @@ Chapter1::Chapter1()
             }
         }
     };
-    pile(34, 7, 3, 6, 0.8f);
-    pile(35, 20, 5, 2, 0.7f);
-    pile(32, 26, 4, 2, 0.8f);
+    pile(34, 7, 3, 6, 1.0f);
+    pile(35, 20, 5, 2, 0.9f);
+    pile(32, 26, 4, 2, 1.0f);
     pile(1.5f, 2, 1, 8, 0.9f);
     pile(32, 30, 2, 9, 3.0f);
     pile(34, 35, 3, 4, 2.8f);
@@ -1078,24 +1082,11 @@ void Chapter1::DrawPlacedObject(Renderer& r, int type)
     }
     else
     {
-        bool food = type == 4, empty = food ? m_HasFood : m_HasSupplies;
+        const bool food = type == 4;
         Vec2 p = food ? m_FoodActor.WorldPosition() : m_SuppliesActor.WorldPosition();
         Color crate = food ? Color(0.61f, 0.43f, 0.21f) : Color(0.32f, 0.5f, 0.48f);
         DrawBox(r, {p.x - 0.4f, p.y - 0.35f, 0.8f, 0.7f, 0.5f, crate, false, 4});
-        if (!empty)
-        {
-            for (int i = 0; i < 3; ++i)
-            {
-                Vec2 can = Project(p.x - 0.22f + i * 0.22f, p.y, 0.65f);
-                r.Rect(can.x - 3,
-                       can.y - 5,
-                       6,
-                       8,
-                       food ? Color(0.87f, 0.7f, 0.38f) : Color(0.79f, 0.85f, 0.73f));
-            }
-            Vec2 marker = Project(p.x, p.y, 1.2f);
-            r.Ellipse(marker, 5, 5, {0.99f, 0.83f, 0.4f, 0.85f});
-        }
+
     }
 }
 

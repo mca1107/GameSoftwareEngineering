@@ -244,8 +244,8 @@
   },
   {
     "asset": "Base_Open_Shell",
-    "meshes": 51,
-    "triangles": 676,
+    "meshes": 50,
+    "triangles": 696,
     "bounds_min": [
       -4.15,
       -3.15,
@@ -254,13 +254,15 @@
     "bounds_max": [
       4.15,
       3.15,
-      2.3
-    ]
+      1.91
+    ],
+    "wall_height_above_floor": 1.7,
+    "open_half_windows": 4
   },
   {
     "asset": "Chapter1_Base_Furnished",
-    "meshes": 81,
-    "triangles": 7860,
+    "meshes": 80,
+    "triangles": 7880,
     "bounds_min": [
       -4.15,
       -3.15,
@@ -269,8 +271,10 @@
     "bounds_max": [
       4.15,
       3.15,
-      2.3
-    ]
+      1.91
+    ],
+    "wall_height_above_floor": 1.7,
+    "open_half_windows": 4
   },
   {
     "asset": "Concrete_Wall_Panel",
