@@ -19,9 +19,9 @@ public:
     int facing = 0;
     bool moving = false;
 
-    Wilderness() : position(SharedWorldMap().regions[0])
+    Wilderness() : position(SharedWorldMap().Chapter1Spawn())
     {
-        position.y += 2.5f;
+        // Chapter 1 returns onto the clear center of the exit road.
 #ifdef FAR_ACTOR_SCENE
         m_Scene.Root()
             .CreateChild<Actor>("FieldTerrain")
@@ -34,12 +34,14 @@ public:
         for (const auto& object : map.objects)
         {
             auto& actor = m_Scene.Root().CreateChild<SceneryActor>(object);
-            actor.SetDraw(object.shape == FieldShape::Floor ? ActorLayer::Ground
-                                                            : ActorLayer::World,
-                          [this](const Actor& a, Renderer& r)
-                          {
-                              DrawObject(r, static_cast<const SceneryActor&>(a).object);
-                          });
+            actor.SetDraw(
+                (object.shape == FieldShape::Floor || object.shape == FieldShape::Chapter1ExitFloor)
+                    ? ActorLayer::Ground
+                    : ActorLayer::World,
+                [this](const Actor& a, Renderer& r)
+                {
+                    DrawObject(r, static_cast<const SceneryActor&>(a).object);
+                });
             m_Scenery.push_back(&actor);
         }
         for (int i = 0; i < 8; ++i)
@@ -445,7 +447,7 @@ public:
                 m_Running = m_Running && moving;
                 if (Journey().Completed(1))
                 {
-                    if (Journey().attackUnlocked)
+                    if (Journey().attackUnlocked && m_MeleeUsed && m_RangedUsed)
                     {
                         m_AfterCombatDistance += travelled;
                     }
@@ -467,7 +469,7 @@ public:
                 m_VillageVisited[village] = true;
             }
             if (Journey().Completed(1) && Journey().attackUnlocked && !Journey().dashUnlocked &&
-                m_AfterCombatDistance >= 3.0f)
+                m_MeleeUsed && m_RangedUsed && m_AfterCombatDistance >= 3.0f)
             {
                 StartLesson(1);
                 return;
@@ -490,12 +492,7 @@ public:
 
     int NearbyRegion() const
     {
-        if (region || !CanAct())
-            return -1;
-        const auto& locations = SharedWorldMap().regions;
-        for (int i = 0; i < 1; ++i)
-            if (WorldMap::Distance(position, locations[i]) < 2.4f)
-                return i + 1;
+        // The Chapter 1 exit is scenery only. Chapter 2 arrival has its own ending trigger.
         return -1;
     }
 
@@ -513,8 +510,9 @@ public:
     {
         region = 0;
         SharedWorldMap().trailQuest = true;
-        position = SharedWorldMap().regions[chapter - 1];
-        position.y += 2.5f;
+        position =
+            chapter == 1 ? SharedWorldMap().Chapter1Spawn() : SharedWorldMap().regions[chapter - 1];
+        // Chapter 1 returns onto the clear center of the exit road.
         if (chapter == 1 && !m_IntroShown)
         {
             m_IntroShown = true;
@@ -579,7 +577,7 @@ public:
                 const auto& o = map.objects[id];
                 if (!ObjectVisible(o))
                     return;
-                if (o.shape == FieldShape::Floor)
+                if (o.shape == FieldShape::Floor || o.shape == FieldShape::Chapter1ExitFloor)
                 {
                     DrawObject(r, o);
                     return;
@@ -1109,6 +1107,13 @@ private:
 
     void DrawObject(Renderer& r, const FieldObject& o)
     {
+        if (o.shape == FieldShape::Chapter1Exit || o.shape == FieldShape::Chapter1ExitFloor)
+        {
+            const auto& part = WildernessExitParts[o.variation];
+            r.ResourceMesh(
+                part.name, Project(o.p, part.z), o.w * m_Scale, o.d * m_Scale, o.h * m_Scale);
+            return;
+        }
         const char* resource =
             o.shape == FieldShape::Building
                 ? Architecture(SharedWorldMap().NearVillage(o.p), o.variation).name
@@ -1244,7 +1249,7 @@ private:
                 }
             }
         }
-        else if (o.shape == FieldShape::Floor)
+        else if (o.shape == FieldShape::Floor || o.shape == FieldShape::Chapter1ExitFloor)
             r.Surface(Project(o.p),
                       Project({o.p.x + o.w, o.p.y}),
                       Project({o.p.x + o.w, o.p.y + o.d}),
@@ -1279,7 +1284,7 @@ private:
 
     void DrawEntrance(Renderer& r, int i)
     {
-        if (i >= 2)
+        if (i == 0 || i >= 2)
         {
             return;
         }

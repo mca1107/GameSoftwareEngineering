@@ -1,0 +1,40 @@
+{
+  "asset": "Chapter1_Exit_Surroundings",
+  "triangles": 7885,
+  "degenerate_triangles": 0,
+  "anchor": [
+    0,
+    0,
+    0
+  ],
+  "exit_direction": "+X",
+  "clear_passage_width": 3,
+  "road_join": [
+    10,
+    0,
+    0
+  ],
+  "bounds_min": [
+    -7.146448135375977,
+    -8.130000114440918,
+    -0.09945661574602127
+  ],
+  "bounds_max": [
+    10.0,
+    8.607902526855469,
+    5.734399795532227
+  ],
+  "parts": [
+    "Town_Building_North",
+    "Town_Building_South",
+    "Boundary_Wall_-1",
+    "Boundary_Fence_-1",
+    "Boundary_Wall_1",
+    "Boundary_Fence_1",
+    "Exit_Road",
+    "Ground_Margins",
+    "Exit_Vegetation",
+    "Exit_Debris",
+    "Placement_Anchors"
+  ]
+}
