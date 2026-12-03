@@ -85,7 +85,7 @@ private:
     bool m_InventoryLearned = false;
     const std::wstring m_MapName = L"여우와 장미의 거점";
     static constexpr float GroundScale = 1.2f;
-    Vec2 m_Rose{6, 33}, m_Speaker{39, 36}, m_Exit{1.6f, 25.5f};
+    Vec2 m_Rose{6, 33}, m_Speaker{35.5f, 32.7f}, m_Exit{1.6f, 25.5f};
     const std::vector<DialogueLine>& DialogueLines() const;
     void StartDialogue(Dialogue dialogue);
     void UpdateStory(float dt);
@@ -129,6 +129,7 @@ private:
         bool alert = false;
         bool returning = false;
         float upright = 1;
+        bool bear = false;
     };
 
     std::vector<Creature> m_Creatures;
