@@ -93,7 +93,7 @@ private:
     const std::wstring m_MapName = L"여우와 장미의 거점";
     static constexpr float GroundScale = 1.2f;
     Actor& m_RoseActor = m_Scene.Root().CreateChild<Actor>("Rose", Vec2{6, 33});
-    Actor& m_SpeakerActor = m_Scene.Root().CreateChild<Actor>("Speaker", Vec2{39, 36});
+    Actor& m_SpeakerActor = m_Scene.Root().CreateChild<Actor>("Speaker", Vec2{35.5f, 32.7f});
     Actor& m_ExitActor = m_Scene.Root().CreateChild<Actor>("Departure", Vec2{1.6f, 25.5f});
     Vec2& m_Rose = m_RoseActor.LocalPosition();
     Vec2& m_Speaker = m_SpeakerActor.LocalPosition();
@@ -169,6 +169,7 @@ private:
         bool alert = false;
         bool returning = false;
         float upright = 1;
+        bool bear = false;
     };
 
     ActorGroup<Creature>& m_Creatures =

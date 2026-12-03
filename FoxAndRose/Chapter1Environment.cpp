@@ -112,12 +112,13 @@ void Chapter1::DrawCreature(Renderer& r, const Creature& creature)
     const bool faceLeft = std::cos(creature.heading) - std::sin(creature.heading) < 0;
     r.AggressiveCreature(
         center,
-        m_Scale / 30,
+        m_Scale / 30 * (creature.bear ? 0.75f : 1.0f),
         creature.upright,
         creature.phase,
         faceLeft,
         creature.alert,
-        CreatureFacingFromMovement({std::cos(creature.heading), std::sin(creature.heading)}));
+        CreatureFacingFromMovement({std::cos(creature.heading), std::sin(creature.heading)}),
+        creature.bear);
 }
 
 void Chapter1::DrawShadows(Renderer& r)

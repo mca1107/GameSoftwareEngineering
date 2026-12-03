@@ -223,7 +223,9 @@ Chapter1::Chapter1()
     AddBox(0.6f, 1, 40.4f, 0.4f, 2.2f, concrete);
     AddBox(0.6f, 1.4f, 0.4f, 22.6f, 2.2f, concrete);
     AddBox(0.6f, 27, 0.4f, 12, 2.2f, concrete);
-    AddBox(0.6f, 39, 40.4f, 0.4f, 2.2f, concrete);
+    // The authored shelter south wall closes this part of the perimeter itself.
+    AddBox(0.6f, 39, 2.7625f, 0.4f, 2.2f, concrete);
+    AddBox(11.1375f, 39, 29.8625f, 0.4f, 2.2f, concrete);
     AddBox(40.6f, 29, 0.4f, 10, 2.2f, concrete);
     AddBox(40.6f, 1.4f, 0.4f, 27.6f, 2.2f, concrete);
     AddBox(31, 1.4f, 0.4f, 14.6f, 2.2f, concrete);
@@ -295,16 +297,20 @@ Chapter1::Chapter1()
     AddBox(11.6f, 35.5f, 0.4f, 1.5f, 1.0f, crates, true, 13);
     m_Creatures.push_back({{19, 4}, {19, 4}, 0, 0, false});
     m_Creatures.push_back({{22, 4}, {22, 4}, 2, 0, false});
+    m_Creatures[1].bear = true;
     BuildEnclosures();
-    // Decorative trees beyond the playable perimeter share the normal painter ordering.
+    // Reuse wilderness tree meshes, with reproducible scattered positions and species.
+    std::mt19937 treeRng(71);
+    std::uniform_real_distribution<float> scatter(-1.2f, 1.2f);
     for (int i = 0; i < 42; ++i)
     {
-        const float t = static_cast<float>((i * 17) % 43);
-        const float offset = 3.5f + (i % 3) * 1.4f;
+        const float t = static_cast<float>((i * 17) % 43) + scatter(treeRng);
+        const float offset = 3.5f + (i % 3) * 1.4f + scatter(treeRng);
         const int edge = i % 4;
         const float x = edge == 0 ? -offset : edge == 1 ? 42 + offset : t;
         const float y = edge == 2 ? -offset : edge == 3 ? 40 + offset : t;
-        AddBox(x, y, 1.8f, 1.8f, 3.8f + (i % 3) * 0.4f, concrete, false, 18);
+        const int species = (treeRng() & 1) ? 18 : 19;
+        AddBox(x, y, 1.6f, 1.6f, 3.8f + (i % 3) * 0.4f, concrete, false, species);
     }
     std::mt19937 rng(17);
     std::uniform_real_distribution<float> pos(-10, 52), size(0.25f, 0.75f);
@@ -606,22 +612,13 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
         }
         return Project(x, y, height);
     };
-    if (b.kind == 18)
+    if (b.kind == 18 || b.kind == 19)
     {
-        Vec2 p = Project(origin.x + b.w * 0.5f, origin.y + b.d * 0.5f);
-        const float h = b.h * m_Scale;
-        if (p.x < -100 || p.x > m_Width + 100 || p.y < -20 || p.y - h > m_Height)
-            return;
-        r.Rect(p.x - 4, p.y - h * 0.65f, 8, h * 0.65f, {0.25f, 0.22f, 0.16f});
-        for (int tier = 0; tier < 3; ++tier)
-        {
-            float top = p.y - h + tier * h * 0.18f;
-            float half = h * (0.23f + tier * 0.05f);
-            r.Triangle({p.x, top},
-                       {p.x - half, top + h * 0.48f},
-                       {p.x + half, top + h * 0.48f},
-                       {0.16f, 0.28f + tier * 0.025f, 0.18f});
-        }
+        r.ResourceMesh(b.kind == 18 ? "Pine" : "RoundTree",
+                       Project(origin.x, origin.y),
+                       b.w * GroundScale * m_Scale,
+                       b.d * GroundScale * m_Scale,
+                       b.h * m_Scale);
         return;
     }
     float z = b.kind == 2 ? 3.1f : 0;
@@ -1073,6 +1070,12 @@ void Chapter1::DrawTerrain(Renderer& r)
                                    model->d * scale * GroundScale * m_Scale,
                                    model->h * scale * GroundScale * m_Scale);
                 }
+                else if (box.kind == 18 || box.kind == 19)
+                    r.ResourceMesh(box.kind == 18 ? "Pine" : "RoundTree",
+                                   hidden,
+                                   box.w * GroundScale * m_Scale,
+                                   box.d * GroundScale * m_Scale,
+                                   box.h * m_Scale);
                 else if (box.kind >= 100)
                     r.ResourceMesh(Chapter1BaseWalls[box.kind - 100].name,
                                    hidden,
