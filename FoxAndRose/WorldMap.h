@@ -633,6 +633,7 @@ enum class JourneyEnding
 
 struct JourneyProgress
 {
+    bool axeOwned = false;
     bool dashUnlocked = false;
     bool attackUnlocked = false;
     unsigned visited = 0;

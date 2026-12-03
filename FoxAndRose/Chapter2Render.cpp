@@ -152,7 +152,7 @@ void Chapter2::Draw(Renderer& renderer, int width, int height)
                     float lag = ghost * 0.018f;
                     if (elapsed < lag)
                         continue;
-                    renderer.DrawModel(Renderer::Model::Pipe,
+                    renderer.DrawModel(Renderer::Model::Axe,
                                        {p.x + 5 * scale, p.y - 22 * scale},
                                        scale,
                                        aim + swing - lag / 0.25f * SwingArc,
@@ -160,7 +160,7 @@ void Chapter2::Draw(Renderer& renderer, int width, int height)
                 }
             }
             renderer.DrawModel(
-                Renderer::Model::Pipe, {p.x + 5 * scale, p.y - 22 * scale}, scale, aim + swing);
+                Renderer::Model::Axe, {p.x + 5 * scale, p.y - 22 * scale}, scale, aim + swing);
             if (m_Swing > 0)
             {
                 for (int i = 0; i < 10; ++i)

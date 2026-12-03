@@ -103,6 +103,7 @@ InventoryStatus CurrentStatus()
     InventoryStatus status = chapter2   ? chapter2->Status()
                              : chapter1 ? chapter1->Status()
                                         : wilderness->Status();
+    status.items[8] = (status.items[8] || Journey().axeOwned) ? 1 : 0;
     status.skillsUnlocked[0] = Journey().dashUnlocked;
     return status;
 }
@@ -149,6 +150,7 @@ void FinishChapter1()
     }
     // Both normal completion and the debug shortcut grant the first map piece.
     Journey().mapPieces |= chapter1->Status().mapPieces | 1;
+    Journey().axeOwned = true; // Normal departure and debug skip both grant the axe.
     Journey().Complete(1);
     chapter1->StopSound();
     chapter1.reset();

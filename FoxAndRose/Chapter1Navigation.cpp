@@ -13,7 +13,7 @@ bool Chapter1::ReturnBlocked(Vec2 p) const
 Vec2 Chapter1::TargetRadii(int target, float expansion) const
 {
     Vec2 body;
-    if (target <= 2)
+    if (target <= 2 || target == 6)
     {
         body = {27, 13.5f};
     }
@@ -70,7 +70,7 @@ void Chapter1::DrawObjectiveMarkers(Renderer& r, bool labels)
             {m_Deposited ? m_Rose : m_Storage, m_Deposited ? GoalIcon::Talk : GoalIcon::Store});
         break;
     case Quest::Leaving:
-        goals.push_back({m_Exit, GoalIcon::Depart});
+        goals.push_back({m_HasAxe ? m_Gate : m_WeaponRack, GoalIcon::Depart});
         break;
     default:
         break;
@@ -89,7 +89,7 @@ void Chapter1::DrawObjectiveMarkers(Renderer& r, bool labels)
                              : goal.icon == GoalIcon::Store    ? 0
                              : goal.icon == GoalIcon::Talk     ? 3
                              : goal.icon == GoalIcon::Sound    ? 4
-                                                               : 5;
+                                                               : (m_HasAxe ? 5 : 6);
                 float phase = std::fmod(m_Time, 1.6f) / 1.6f;
                 Vec2 radius = TargetRadii(target, 0.75f + phase * 0.65f);
                 float alpha = std::sin(phase * 3.14159265f) * 0.32f;
@@ -114,7 +114,9 @@ void Chapter1::DrawMinimap(Renderer& r)
     r.Text(x + 10, y + 7, m_MapName, Color(), 0.85f);
     auto map = [&](Vec2 p)
     {
-        return ProjectMinimap(p, {x, y});
+        Vec2 projected = ProjectMinimap(p, {x, y});
+        projected.x = 2 * (x + 109) - projected.x;
+        return projected;
     };
     auto area = [&](float bx, float by, float w, float d, Color color)
     {
@@ -164,7 +166,7 @@ void Chapter1::DrawMinimap(Renderer& r)
     }
     if (m_Quest == Quest::Leaving)
     {
-        marker(m_Exit, true);
+        marker(m_HasAxe ? m_Gate : m_WeaponRack, true);
     }
     for (const Creature& creature : m_Creatures)
     {
