@@ -123,7 +123,7 @@ public:
         Crate,
         Plant,
         Stone,
-        Pipe,
+        Axe,
         Rose,
         CreatureStride,
         CreatureUpright,
@@ -184,6 +184,7 @@ public:
               bool verticallyCentered = false);
     std::vector<std::wstring> WrapText(const std::wstring& text, float width, float scale);
     // Flush before changing the transform; menu pages use this for hinge animation.
+    void SetWorldMirrored(bool mirrored);
     void SetUiTransform(Vec2 origin = Vec2(), float scaleX = 1, float scaleY = 1, float shearY = 0);
     void DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a);
 
@@ -233,7 +234,8 @@ private:
     };
 
     std::map<std::string, ResourceProjection> m_ResourceProjections;
-    GLint m_ModelOrigin = -1, m_ModelTint = -1;
+    GLint m_ModelOrigin = -1, m_ModelTint = -1, m_MirrorX = -1;
+    bool m_WorldMirrored = false;
     std::vector<Vertex> m_Models[static_cast<int>(Model::Count)];
     float m_Time = 0;
     Vec2 m_UiOrigin;

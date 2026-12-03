@@ -19,7 +19,7 @@ struct InventoryStatus
     std::array<bool, 4> skillsUnlocked{{false, false, false, false}};
     bool showSampleEffect = true;
     // Stones, medicine, scrap, preserved food, household supplies, creature hide.
-    std::array<int, 8> items{};
+    std::array<int, 9> items{};
     unsigned mapPieces = 0;
 };
 
@@ -54,8 +54,15 @@ inline void DrawInventoryPanel(Renderer& r,
     float gridLeft = left + w - 28 - cell * 5 - 32, gridTop = top + 74;
     r.Text(gridLeft, top + 18, L"인벤토리", {0.78f, 0.83f, 0.72f});
     int hovered = -1;
-    static const wchar_t* names[] = {
-        L"돌", L"회복약", L"고철", L"보존식", L"생필품", L"크리처 가죽", L"통나무", L"로프"};
+    static const wchar_t* names[] = {L"돌",
+                                     L"회복약",
+                                     L"고철",
+                                     L"보존식",
+                                     L"생필품",
+                                     L"크리처 가죽",
+                                     L"통나무",
+                                     L"로프",
+                                     L"도끼"};
     for (int slot = 0; slot < 30; ++slot)
     {
         // First twenty slots are ordinary items; the last ten are story-only.
@@ -63,6 +70,7 @@ inline void DrawInventoryPanel(Renderer& r,
                 : slot == 3 ? 5
                 : slot == 4 ? 6
                 : slot == 5 ? 7
+                : slot == 6 ? 8
                             : (slot >= 20 && slot < 22 ? slot - 17 : -1);
         float x = gridLeft + (slot % 5) * (cell + 8);
         float y = gridTop + (slot / 5) * (cell + 8) + (slot >= 20 ? 20 : 0);
@@ -113,6 +121,10 @@ inline void DrawInventoryPanel(Renderer& r,
         {
             r.Ellipse({cx, cy}, 17 * s, 11 * s, {0.48f, 0.32f, 0.19f});
             r.Ellipse({cx - 5 * s, cy - 2 * s}, 7 * s, 5 * s, {0.62f, 0.44f, 0.28f});
+        }
+        else if (i == 8)
+        {
+            r.DrawModel(Renderer::Model::Axe, {cx - 12 * s, cy + 12 * s}, s, -0.9f);
         }
         else
         {

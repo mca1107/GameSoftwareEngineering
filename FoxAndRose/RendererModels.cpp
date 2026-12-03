@@ -9,10 +9,11 @@
 void Renderer::CreateModels()
 {
     ProfileScope profileScope(ProfileMetric::RendererModels);
-    constexpr unsigned ModelVersion = 6;
+    constexpr unsigned BaseModelVersion = 6;
     // Cache local vertices, so primitive tessellation happens only on a cache miss.
     for (int index = 0; index < static_cast<int>(Model::Count); ++index)
     {
+        const unsigned ModelVersion = index == static_cast<int>(Model::Axe) ? 7 : BaseModelVersion;
         std::wstring name = L"model-" + std::to_wstring(index) + L".bin";
         std::vector<unsigned char> bytes;
         auto& model = m_Models[index];
@@ -169,10 +170,12 @@ void Renderer::CreateModels()
         case Model::Stone:
             Ellipse({0, 0}, 4, 3, {0.58f, 0.6f, 0.51f});
             break;
-        case Model::Pipe:
-            Line({0, 0}, {39, 0}, 4, {0.24f, 0.27f, 0.26f});
-            Line({4, -1}, {39, -1}, 2, {0.7f, 0.73f, 0.68f});
-            Rect(1, -3, 7, 6, {0.29f, 0.18f, 0.12f});
+        case Model::Axe:
+            Line({0, 0}, {37, 0}, 5, {0.40f, 0.25f, 0.12f});
+            Line({3, -1}, {34, -1}, 2, {0.62f, 0.43f, 0.22f});
+            Quad({28, -4}, {35, -5}, {39, 11}, {26, 13}, {0.47f, 0.51f, 0.51f});
+            Triangle({26, 13}, {39, 11}, {37, 16}, {0.78f, 0.81f, 0.77f});
+            Rect(27, -6, 8, 5, {0.27f, 0.29f, 0.28f});
             break;
         case Model::Rose:
         {

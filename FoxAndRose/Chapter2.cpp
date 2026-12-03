@@ -326,7 +326,7 @@ void Chapter2::Click(bool ranged, int x, int y)
     {
         if (!m_Ammo)
         {
-            Notify(L"돌이 없습니다. F로 물자를 회수하거나 쇠파이프를 사용하세요.");
+            Notify(L"돌이 없습니다. F로 물자를 회수하거나 도끼를 사용하세요.");
             return;
         }
         --m_Ammo;

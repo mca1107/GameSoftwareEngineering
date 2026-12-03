@@ -90,6 +90,8 @@ const std::vector<Chapter1::DialogueLine>& Chapter1::DialogueLines() const
          true}};
     static const std::vector<DialogueLine> boundary = {
         {L"여우", L"바깥엔 뭐가 있을지 몰라, 가지 말자.", false, true}};
+    static const std::vector<DialogueLine> takeAxe = {
+        {L"여우", L"이 도끼로 길을 막은 바리게이트를 부수고 나가자.", false, true}};
     static const std::vector<DialogueLine> empty;
     switch (m_Dialogue)
     {
@@ -111,6 +113,8 @@ const std::vector<Chapter1::DialogueLine>& Chapter1::DialogueLines() const
         return boundary;
     case Dialogue::Argument:
         return argument;
+    case Dialogue::TakeAxe:
+        return takeAxe;
     default:
         return empty;
     }
@@ -138,8 +142,10 @@ Vec2 Chapter1::TargetPosition(int target) const
         return m_Rose;
     case 4:
         return m_Speaker;
+    case 6:
+        return m_WeaponRack;
     default:
-        return m_Exit;
+        return m_Gate;
     }
 }
 
@@ -151,7 +157,7 @@ int Chapter1::Target() const
     }
     int result = -1;
     float nearest = 1e9f;
-    for (int target = 0; target < 6; ++target)
+    for (int target = 0; target < 7; ++target)
     {
         bool enabled = (target == 0 && m_Quest == Quest::ReturningHome && !m_Deposited) ||
                        (target == 1 && m_Quest == Quest::Collecting && !m_HasFood) ||
@@ -159,7 +165,8 @@ int Chapter1::Target() const
                        (target == 3 && m_Quest == Quest::ReturningHome && m_Deposited) ||
                        (target == 4 &&
                         (m_Quest == Quest::FollowingSound || m_Quest == Quest::InspectingMap)) ||
-                       (target == 5 && m_Quest == Quest::Leaving);
+                       (target == 5 && m_Quest == Quest::Leaving && m_HasAxe) ||
+                       (target == 6 && m_Quest == Quest::Leaving && !m_HasAxe);
         if (!enabled)
         {
             continue;
@@ -194,7 +201,8 @@ const wchar_t* Chapter1::Objective() const
     case Quest::ReturningHome:
         return L"남서쪽 거점 안의 장미에게 F로 말을 거세요.";
     case Quest::Leaving:
-        return L"거점을 나와 바로 위 건물과 거점 사이 골목 안쪽의 표식에서 F로 모험을 떠나세요.";
+        return m_HasAxe ? L"도끼로 출구의 바리게이트를 부수고 떠나자."
+                        : L"거점의 무기 거치대에서 도끼를 가져오자.";
     default:
         return L"장미와 함께 지내는 거점";
     }
@@ -231,8 +239,14 @@ void Chapter1::Interact()
     case 4:
         StartDialogue(m_Quest == Quest::FollowingSound ? Dialogue::Encounter : Dialogue::Map);
         break;
+    case 6:
+        m_HasAxe = true;
+        StartDialogue(Dialogue::TakeAxe);
+        break;
     case 5:
-        m_Quest = Quest::Complete;
+        m_Quest = Quest::Breaking;
+        m_BreakTime = 0;
+        m_DepartureStart = m_Player;
         m_DepartureTime = 0;
         m_Moving = false;
         StopSound();

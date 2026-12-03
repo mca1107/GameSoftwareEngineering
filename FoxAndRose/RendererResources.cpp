@@ -205,6 +205,7 @@ bool Renderer::ResourceMesh(const std::string& name,
             Flush(); // Preserve the existing painter order across CPU and cached geometry.
             glUseProgram(m_Program);
             glUniform2f(m_Viewport, static_cast<float>(m_Width), static_cast<float>(m_Height));
+            glUniform1i(m_MirrorX, m_WorldMirrored ? 1 : 0);
             glUniform2f(m_ModelOrigin, origin.x, origin.y);
             glUniform4f(m_ModelTint, tint.r, tint.g, tint.b, tint.a);
             glUniform1i(m_Textured, 0);
