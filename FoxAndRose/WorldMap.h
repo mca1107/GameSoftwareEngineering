@@ -1,6 +1,7 @@
 #pragma once
 #include "Renderer.h"
 #include "ArchitectureModels.h"
+#include "WildernessExitModels.h"
 #include <array>
 #include <algorithm>
 #include <cmath>
@@ -29,7 +30,9 @@ enum class FieldShape
     Floor,
     Grass,
     Rubble,
-    Crates
+    Crates,
+    Chapter1Exit,
+    Chapter1ExitFloor
 };
 
 struct FieldObject
@@ -86,6 +89,11 @@ struct WorldMap
     std::array<std::vector<int>, Columns * Rows> buckets;
     std::vector<Vec2> lootSites;
     unsigned seed = 0;
+
+    Vec2 Chapter1Spawn() const
+    {
+        return {regions[0].x + 3, regions[0].y};
+    }
 
     Vec2 bridge{170, 120}, ruinReward{55, 294};
     std::array<Vec2, 2> logs{};
@@ -375,7 +383,7 @@ struct WorldMap
         }
         villages[0] = {{65, 55}, "솔그늘 마을", "북서쪽 숲에 둘러싸인 마을", 5, 5};
         villages[1] = {{125, 255}, "물버들 마을", "남쪽 강변의 마을", 5, 5};
-        regions = {{{90.5f, 120.5f},
+        regions = {{{32.0f, 120.0f},
                     {211.5f, 90.5f},
                     {300, 40},
                     {340, 40},
@@ -398,6 +406,7 @@ struct WorldMap
         paint(30, 90, 75, 106, WorldTerrain::Forest);
         paint(65, 150, 74, 209, WorldTerrain::Forest);
         paint(30, 264, 78, 276, WorldTerrain::Forest);
+        paint(42, 119, 92, 121, WorldTerrain::Road);
         paint(93, 117, 164, 123, WorldTerrain::Road);
         paint(175, 117, 200, 123, WorldTerrain::Road);
         paint(196, 88, 200, 120, WorldTerrain::Road);
@@ -482,11 +491,20 @@ struct WorldMap
             }
         }
         // Chapter 1 silhouette: a shelter, ruined buildings and a warehouse around the entrance.
-        safeAdd({{68, 110}, FieldShape::Building, 10, 7, 5, 31, true});
-        safeAdd({{82, 99}, FieldShape::Building, 8, 7, 7, 32, true});
-        safeAdd({{75, 130}, FieldShape::Wall, 12, 0.6f, 2, 33, true});
-        safeAdd({{75, 130}, FieldShape::Wall, 0.6f, 9, 2, 34, true});
-        safeAdd({{77, 134}, FieldShape::Crates, 2, 2, 1.4f, 35, true});
+        // The authored town lies behind the western boundary; its open road faces east.
+        // Keep each wall/building separate for collision and painter ordering.
+        for (unsigned i = 0; i < sizeof(WildernessExitParts) / sizeof(WildernessExitParts[0]); ++i)
+        {
+            const auto& part = WildernessExitParts[i];
+            objects.push_back(
+                {{regions[0].x + part.x, regions[0].y + part.y},
+                 part.floor ? FieldShape::Chapter1ExitFloor : FieldShape::Chapter1Exit,
+                 part.w,
+                 part.d,
+                 part.h,
+                 i,
+                 part.solid});
+        }
         // The southern ruin's salvage interaction stays outside its facade.
         safeAdd({{49, 280}, FieldShape::Building, 12, 10, 7, 44, true});
         for (int y = 26; y < 299; y += 2)
@@ -497,7 +515,7 @@ struct WorldMap
                 unsigned v = unsigned(x * 73856093u) ^ unsigned(y * 19349663u);
                 v ^= v >> 13;
                 if (!InPlayableArea(p) || VillageAt(p) >= 0 || nearPath(p) ||
-                    Distance(p, regions[0]) < 18 || Distance(p, regions[1]) < 10 ||
+                    Distance(p, regions[0]) < 14 || Distance(p, regions[1]) < 10 ||
                     (x >= 47 && x <= 67 && y >= 278))
                 {
                     continue;

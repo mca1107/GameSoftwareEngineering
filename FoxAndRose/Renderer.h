@@ -103,6 +103,7 @@ public:
         Merchant,
         Count
     };
+    void DrawModelCentered(Model model, Vec2 center, float scale, float angle);
     void DrawModel(Model model, Vec2 origin, float scale = 1, float angle = 0, float opacity = 1);
     void AggressiveCreature(Vec2 origin,
                             float scale,
@@ -153,7 +154,8 @@ public:
               Color color = Color(),
               float scale = 1,
               bool centered = false,
-              bool verticallyCentered = false);
+              bool verticallyCentered = false,
+              bool bottomRight = false);
     std::vector<std::wstring> WrapText(const std::wstring& text, float width, float scale);
     // Flush before changing the transform; menu pages use this for hinge animation.
     void SetWorldMirrored(bool mirrored);
