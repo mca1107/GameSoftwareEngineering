@@ -46,7 +46,8 @@ const Chapter1ModelSize* ChapterModel(int kind, float width, float depth, unsign
         : kind == 10              ? "Chapter1/Camp_Cot"
         : kind == 11              ? (width >= 1 ? "Chapter1/Dining_Table" : "Chapter1/Dining_Chair")
         : kind == 12              ? "Chapter1/Campfire"
-        : kind == 13 ? (turned ? "Chapter1/Timber_Barricade_Turned" : "Chapter1/Timber_Barricade")
+        : kind == 13 || kind == 20
+            ? (turned ? "Chapter1/Timber_Barricade_Turned" : "Chapter1/Timber_Barricade")
         : kind == 14 ? "Chapter1/Weapon_Rack"
                      : nullptr;
     for (const auto& model : Chapter1ModelSizes)
@@ -149,7 +150,7 @@ void Chapter1::AddBox(float x, float y, float w, float d, float h, Color c, bool
     if (model)
     {
         float scale = (std::min)(w / model->w, d / model->d);
-        if (kind == 13)
+        if (kind == 13 || kind == 20)
         {
             scale = w > d ? w / model->w : d / model->d;
         }
@@ -166,7 +167,7 @@ void Chapter1::AddBox(float x, float y, float w, float d, float h, Color c, bool
         const float layerHeight = model->h * scale * GroundScale;
         const int layers =
             kind == 16 ? (std::max)(1, static_cast<int>(std::ceil(h / layerHeight))) : 1;
-        if (kind == 13)
+        if (kind == 13 || kind == 20)
         {
             x += (w - model->w * scale) * 0.5f;
             y += (d - model->d * scale) * 0.5f;
@@ -278,6 +279,7 @@ Chapter1::Chapter1()
     pile(1.5f, 2, 1, 8, 0.9f);
     pile(32, 30, 2, 9, 3.0f);
     pile(34, 35, 3, 4, 2.8f);
+    AddBox(1.0f, 24.0f, 0.5f, 3.0f, 1.8f, crates, true, 20);
     // Furniture is kept along the walls, leaving the east doorway and quest targets clear.
     AddBox(4.3f, 36.8f, 1.9f, 1.1f, 0.85f, crates, true, 10);
     AddBox(7, 36.8f, 1.9f, 1.1f, 0.85f, crates, true, 10);
@@ -360,6 +362,8 @@ bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
             return true;
     for (const Box& b : m_Boxes)
     {
+        if (b.kind == 20 && m_BarricadeBroken)
+            continue;
         if (!b.solid)
             continue;
         float nearX = (std::max)(b.x, (std::min)(p.x, b.x + b.w));
@@ -376,6 +380,8 @@ bool Chapter1::ClearLine(Vec2 from, Vec2 to) const
     // Exact segment/AABB slab intersection prevents interaction through even thin walls.
     for (const Box& box : m_Boxes)
     {
+        if (box.kind == 20 && m_BarricadeBroken)
+            continue;
         if (!box.solid)
             continue;
         float low = 0, high = 1;
@@ -434,6 +440,27 @@ void Chapter1::Update(float dt, const bool* keys)
         m_Elapsed += dt;
     m_ToastTime = (std::max)(0.0f, m_ToastTime - dt);
     m_Idle += dt;
+    if (m_Quest == Quest::Breaking)
+    {
+        m_BreakTime += (std::max)(0.0f, dt);
+        m_BarricadeBroken = m_BreakTime >= 0.55f;
+        if (m_BarricadeBroken)
+        {
+            const float t = (std::min)(1.0f, (m_BreakTime - 0.55f) / 1.0f);
+            m_Player = {m_DepartureStart.x + (-0.5f - m_DepartureStart.x) * t,
+                        m_DepartureStart.y + (25.5f - m_DepartureStart.y) * t};
+            m_Moving = true;
+            m_Facing = 1;
+            m_Walk += dt * 9;
+        }
+        if (m_BreakTime >= 1.55f)
+        {
+            m_Quest = Quest::Complete;
+            m_DepartureTime = 0;
+        }
+        UpdateCamera(dt);
+        return;
+    }
     // Departure is a timed transition, not a physics step. Do not stretch it at low FPS.
     if (m_Quest == Quest::Complete)
     {
@@ -449,6 +476,7 @@ void Chapter1::Update(float dt, const bool* keys)
         return;
     }
     float sx = (keys['d'] ? 1.0f : 0.0f) - (keys['a'] ? 1.0f : 0.0f);
+    sx = -sx; // World is mirrored horizontally; retain screen-relative WASD controls.
     float sy = (keys['s'] ? 1.0f : 0.0f) - (keys['w'] ? 1.0f : 0.0f);
     // Inverse of screen x=(worldX-worldY), y=(worldX+worldY)/2.
     float dx = sx + 2 * sy, dy = -sx + 2 * sy;
@@ -567,7 +595,8 @@ Vec2 Chapter1::Project(float x, float y, float z) const
 {
     x = (x - m_Camera.x) * GroundScale;
     y = (y - m_Camera.y) * GroundScale;
-    return {m_Width * 0.5f + (x - y) * m_Scale,
+    const float screenX = m_Width * 0.5f + (x - y) * m_Scale;
+    return {m_WorldDrawing ? screenX : m_Width - screenX,
             m_Height * 0.53f + (x + y) * m_Scale * 0.5f - z * m_Scale};
 }
 
@@ -611,6 +640,16 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     if (center.x < -600 || center.x > m_Width + 600 || center.y < -600 || center.y > m_Height + 600)
         return;
     const unsigned variant = static_cast<unsigned>(b.x * 11 + b.y * 7) % 3;
+    if (b.kind == 20 && m_BarricadeBroken)
+    {
+        Vec2 debris = Project(b.x + b.w, b.y + b.d * 0.5f);
+        for (int i = 0; i < 5; ++i)
+            r.Line({debris.x - 18 + i * 7, debris.y - 4 + (i % 2) * 5},
+                   {debris.x - 4 + i * 7, debris.y + 8 - (i % 3) * 4},
+                   4,
+                   {0.4f, 0.28f, 0.17f});
+        return;
+    }
     const auto* model = ChapterModel(b.kind, b.w, b.d, variant);
     const char* resource = b.kind >= 100 ? Chapter1BaseWalls[b.kind - 100].name
                            : model       ? model->name
@@ -937,6 +976,11 @@ void Chapter1::Person(Renderer& r, Vec2 position, bool player)
     Vec2 p = Project(position.x, position.y);
     const float scale = m_Scale / 30;
     r.Ellipse({p.x + 1, p.y + 2}, 9 * scale, 3.5f * scale, {0.015f, 0.025f, 0.02f, 0.28f});
+    if (player && m_Quest == Quest::Breaking && !m_BarricadeBroken)
+        r.DrawModel(Renderer::Model::Axe,
+                    {p.x, p.y - 25 * scale},
+                    scale,
+                    3.6f + std::sin(m_BreakTime * 8) * 1.3f);
     r.Character(p,
                 scale * 0.76f,
                 player ? m_Facing : 0,
@@ -950,6 +994,8 @@ void Chapter1::Draw(Renderer& r, int width, int height)
     m_Height = height;
     m_Scale = 30 * (std::min)(1.35f, (std::max)(0.75f, height / 800.0f));
     r.Begin(m_Time);
+    m_WorldDrawing = true;
+    r.SetWorldMirrored(true);
     if (m_WarmedScale != m_Scale)
     {
         // Prepare static projections during the opening fade, not when leaving the shelter.
@@ -1305,6 +1351,8 @@ void Chapter1::Draw(Renderer& r, int width, int height)
 
 void Chapter1::DrawUI(Renderer& r)
 {
+    r.SetWorldMirrored(false);
+    m_WorldDrawing = false;
     if (DrawStoryUI(r) || m_Quest == Quest::NotAccepted)
     {
         return;

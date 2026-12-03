@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include <string>
 #include <vector>
 #include <sstream>
@@ -11,7 +11,7 @@ struct MonitoringPlayer
     int level = 1, experience = 0, nextLevelExperience = 100;
     int hp = 100, maxHp = 100, attack = 0, defense = 0;
     std::array<bool, 4> skills{};
-    std::array<int, 8> items{};
+    std::array<int, 9> items{};
     std::string effects;
     bool sampleEffect = false;
 };

@@ -1500,7 +1500,7 @@ private:
                 L"'그나저나 거점 바깥은 정말 넓네. 세상이 이렇게나 넓었다니...'",
                 L"'날이 저물기 전까지 지도에 표시된 곳까지 가려면 부지런히 달려야겠어.'"};
             static const wchar_t* combatLines[] = {
-                L"'이런, 야생 크리처야!'", L"'주변에 있는 쇠파이프와 돌덩이로 공격해야겠어.'"};
+                L"'이런, 야생 크리처야!'", L"'거점에서 가져온 도끼와 돌덩이로 공격해야겠어.'"};
             const wchar_t* line = m_Lesson == 1          ? dashLines[m_LessonPage]
                                   : m_Lesson == 2        ? combatLines[m_LessonPage]
                                   : !m_QuestLine.empty() ? m_QuestLine.c_str()

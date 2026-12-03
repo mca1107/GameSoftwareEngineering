@@ -141,7 +141,7 @@ function renderDetails(data) {
         if (!p.available) {
             player.replaceChildren(card("플레이어", ["게임 시작 전입니다."]));
         } else {
-            const items = ["돌", "회복약", "고철", "식료품(보존식)", "생필품", "크리처 가죽", "통나무", "로프"];
+            const items = ["돌", "회복약", "고철", "식료품(보존식)", "생필품", "크리처 가죽", "통나무", "로프", "도끼"];
             const sheet = card("스테이터스", []);
             sheet.classList.add("status-sheet");
             const levelRow = text("div", "", "status-row");

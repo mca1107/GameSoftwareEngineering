@@ -589,7 +589,7 @@ public:
         float base = std::atan2((aim.x + aim.y) * 0.5f, aim.x - aim.y);
         float angle = base + (0.5f - swing / 0.25f) * 3.14159265f;
         for (int trail = 3; trail >= 0; --trail)
-            r.DrawModel(Renderer::Model::Pipe,
+            r.DrawModel(Renderer::Model::Axe,
                         {p.x, p.y - 24 * scale},
                         scale,
                         angle - trail * 0.16f,

@@ -17,7 +17,8 @@ public:
 
     bool CanOpenInventory() const
     {
-        return m_InventoryUnlocked && !DialogueActive() && m_Quest != Quest::Complete;
+        return m_InventoryUnlocked && !DialogueActive() && m_Quest != Quest::Complete &&
+               m_Quest != Quest::Breaking;
     }
 
     void OnInventoryOpened()
@@ -34,6 +35,7 @@ public:
             result.items[3] = m_HasFood ? 1 : 0;
             result.items[4] = m_HasSupplies ? 1 : 0;
         }
+        result.items[8] = m_HasAxe ? 1 : 0;
         result.mapPieces = m_HasMap ? 1u : 0u;
         return result;
     }
@@ -98,7 +100,8 @@ private:
         Map,
         ReturnReminder,
         BoundaryReminder,
-        Argument
+        Argument,
+        TakeAxe
     };
 
     struct DialogueLine
@@ -129,6 +132,10 @@ private:
     bool ReturnBlocked(Vec2 p) const;
     bool m_ReturnReminderShown = false;
     bool m_BoundaryReminderShown = false;
+    bool m_HasAxe = false, m_BarricadeBroken = false, m_WorldDrawing = false;
+    float m_BreakTime = 0;
+    Vec2 m_WeaponRack{7, 31.6f}, m_Gate{2.7f, 25.5f};
+    Vec2 m_DepartureStart;
     void DrawMinimap(Renderer& r);
     void DrawObjectiveMarkers(Renderer& r, bool labels);
     bool DrawStoryUI(Renderer& r);
@@ -189,6 +196,7 @@ private:
         InspectingMap,
         ReturningHome,
         Leaving,
+        Breaking,
         Complete
     };
     std::vector<Box> m_Boxes;

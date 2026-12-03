@@ -122,7 +122,7 @@ void Chapter1::DrawShadows(Renderer& r)
     const Color mask{1, 1, 1, 1};
     for (const Box& box : m_Boxes)
     {
-        if (box.kind == 7)
+        if (box.kind == 7 || (box.kind == 20 && m_BarricadeBroken))
             continue; // Mesh does not cast an opaque wall-shaped shadow.
         Vec2 center = Project(box.x, box.y);
         if (center.x < -250 || center.x > m_Width + 250 || center.y < -200 ||

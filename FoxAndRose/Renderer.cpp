@@ -84,6 +84,7 @@ Renderer::Renderer(int width, int height)
     m_Textured = glGetUniformLocation(m_Program, "u_Textured");
     m_ModelOrigin = glGetUniformLocation(m_Program, "u_ModelOrigin");
     m_ModelTint = glGetUniformLocation(m_Program, "u_ModelTint");
+    m_MirrorX = glGetUniformLocation(m_Program, "u_MirrorX");
     glUseProgram(m_Program);
     glUniform1i(glGetUniformLocation(m_Program, "u_Texture"), 0);
     m_Initialized = m_VAO != 0 && m_VBO != 0;
@@ -200,6 +201,7 @@ void Renderer::Submit(const Vertex* vertices, size_t count, GLuint texture, int 
     }
     glUseProgram(m_Program);
     glUniform2f(m_Viewport, static_cast<float>(m_Width), static_cast<float>(m_Height));
+    glUniform1i(m_MirrorX, m_WorldMirrored ? 1 : 0);
     glUniform2f(m_ModelOrigin, 0, 0);
     glUniform4f(m_ModelTint, 1, 1, 1, 1);
     glUniform1f(glGetUniformLocation(m_Program, "u_Time"), m_Time);
@@ -383,6 +385,12 @@ Renderer::TextImage Renderer::MakeText(const std::wstring& text)
     return result;
 }
 
+void Renderer::SetWorldMirrored(bool mirrored)
+{
+    Flush();
+    m_WorldMirrored = mirrored;
+}
+
 void Renderer::SetUiTransform(Vec2 origin, float scaleX, float scaleY, float shearY)
 {
     Flush();
@@ -433,6 +441,9 @@ void Renderer::Text(float x,
                   {x, y, 0, 0, c.r, c.g, c.b, c.a},
                   {x + w, y + h, 1, 1, c.r, c.g, c.b, c.a},
                   {x, y + h, 0, 1, c.r, c.g, c.b, c.a}};
+    if (m_WorldMirrored)
+        for (auto& vertex : v)
+            vertex.u = 1 - vertex.u; // Keep world-space names readable.
     Submit(v, 6, t.texture);
 }
 
