@@ -338,7 +338,7 @@ void Chapter1::UpdateStory(float dt)
     bool nearSouthExit =
         m_Player.x > 37.5f && m_Player.x < 40.5f && m_Player.y > 27.5f && m_Player.y < 30.5f;
     // Uniformly scaled buildings leave more than one route out of the supply area.
-    bool nearSuppliesExit = StoryDistance(m_Player, m_Supplies) >= 4.0f;
+    bool nearSuppliesExit = m_Player.y >= 16.0f;
     bool leavingSupplies =
         m_SuppliesCollectedLast ? nearSuppliesExit : (nearWestExit || nearSouthExit);
     if (!DialogueActive() && m_Quest == Quest::Returning && leavingSupplies)

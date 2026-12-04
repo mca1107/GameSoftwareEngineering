@@ -9,7 +9,8 @@
 
 struct InventoryStatus
 {
-    bool meleeEquipped = false, rangedEquipped = false, equipTutorial = false;
+    bool meleeEquipped = false, rangedEquipped = false, healingEquipped = false,
+         equipTutorial = false;
     int level = 1;
     int experience = 0;
     int attack = 18;
@@ -47,7 +48,8 @@ inline const std::array<int, 30>& InventorySlots(const InventoryStatus& status)
     auto carried = [&](int id)
     {
         return id >= 0 && id < static_cast<int>(status.items.size()) && status.items[id] > 0 &&
-               !(id == 8 && status.meleeEquipped) && !(id == 0 && status.rangedEquipped);
+               !(id == 8 && status.meleeEquipped) && !(id == 0 && status.rangedEquipped) &&
+               !(id == 1 && status.healingEquipped);
     };
     for (int& id : slots)
         if (!carried(id))
@@ -84,11 +86,14 @@ struct InventoryLayout
 
     float GearY(int gear) const
     {
-        return gridTop + gear * (cell + 14);
+        return gridTop + gear * (cell + 8);
     }
 
     int Hit(float x, float y) const
     {
+        if (x >= left + 28 && x < left + 28 + cell && y >= GearY(0) + (cell + 8) * 0.5f &&
+            y < GearY(0) + (cell + 8) * 0.5f + cell)
+            return -4;
         for (int gear = 0; gear < 2; ++gear)
             if (x >= gearX && x < gearX + cell && y >= GearY(gear) && y < GearY(gear) + cell)
                 return -2 - gear;
@@ -125,34 +130,101 @@ inline bool ReleaseInventoryItem(
 {
     const int item = view.dragItem, source = view.dragSource;
     view.dragItem = view.dragSource = -1;
-    if ((item != 8 && item != 0) || status.items[item] <= 0 || view.mapOpen ||
+    if (item < 0 || item >= int(status.items.size()) || status.items[item] <= 0 || view.mapOpen ||
         view.selectedItem >= 0)
         return false;
     const int target =
         InventoryLayout(width, height).Hit(static_cast<float>(x), static_cast<float>(y));
     auto& slots = InventoryOrder().slots;
-    if ((target == -2 && item == 8) || (target == -3 && item == 0))
+    if ((target == -2 && item == 8) || (target == -3 && item == 0) || (target == -4 && item == 1))
     {
         if (item == 8)
             Journey().axeEquipped = true;
-        else
+        else if (item == 0)
             Journey().stoneEquipped = true;
+        else
+            Journey().medicineEquipped = true;
         if (source >= 0)
             slots[source] = -1;
         return true;
     }
-    if (target >= 0 && target < 20 && (slots[target] < 0 || target == source))
+    if (target >= 0 && target < 30 && ((item == 3 || item == 4) == (target >= 20)) &&
+        (source >= 0 || slots[target] < 0))
     {
         if (source >= 0)
-            slots[source] = -1;
+            slots[source] = slots[target];
+        if (source == -4)
+            Journey().medicineEquipped = false;
         if (source == -2)
             Journey().axeEquipped = false;
         if (source == -3)
             Journey().stoneEquipped = false;
         slots[target] = item;
+        if (target == source && (item == 3 || item == 4))
+            view.selectedItem = item;
         return true;
     }
     return false;
+}
+
+inline void DrawInventoryItem(Renderer& r, int i, Vec2 center, float s)
+{
+    float cx = center.x, cy = center.y;
+    if (i == 0)
+    {
+        DrawEquipmentItem(r, i, {cx, cy}, s);
+    }
+    else if (i == 1)
+    {
+        r.Rect(cx - 10 * s, cy - 10 * s, 20 * s, 25 * s, {0.75f, 0.8f, 0.7f});
+        r.Rect(cx - 7 * s, cy - 16 * s, 14 * s, 6 * s, {0.43f, 0.22f, 0.14f});
+        r.Rect(cx - 6 * s, cy, 12 * s, 3 * s, {0.75f, 0.17f, 0.13f});
+        r.Rect(cx - 1.5f * s, cy - 4.5f * s, 3 * s, 12 * s, {0.75f, 0.17f, 0.13f});
+    }
+    else if (i == 2)
+    {
+        r.Line(
+            {cx - 14 * s, cy + 10 * s}, {cx + 11 * s, cy - 10 * s}, 7 * s, {0.54f, 0.37f, 0.21f});
+        r.Line({cx - 10 * s, cy - 10 * s}, {cx + 14 * s, cy + 6 * s}, 5 * s, {0.47f, 0.55f, 0.53f});
+    }
+    else if (i == 3)
+    {
+        r.Rect(cx - 12 * s, cy - 10 * s, 24 * s, 24 * s, {0.65f, 0.53f, 0.25f});
+        r.Ellipse({cx, cy - 10 * s}, 12 * s, 4 * s, {0.79f, 0.79f, 0.64f});
+    }
+    else if (i == 4)
+    {
+        r.Rect(cx - 14 * s, cy - 6 * s, 28 * s, 20 * s, {0.65f, 0.79f, 0.71f});
+        r.Rect(cx - 3 * s, cy - 6 * s, 6 * s, 20 * s, {0.36f, 0.48f, 0.4f});
+    }
+    else if (i == 5)
+    {
+        r.Ellipse({cx, cy}, 17 * s, 11 * s, {0.48f, 0.32f, 0.19f});
+        r.Ellipse({cx - 5 * s, cy - 2 * s}, 7 * s, 5 * s, {0.62f, 0.44f, 0.28f});
+    }
+    else if (i == 8)
+    {
+        DrawEquipmentItem(r, i, {cx, cy}, s);
+    }
+    else
+    {
+        r.Rect(cx - 13 * s, cy - 15 * s, 26 * s, 30 * s, {0.78f, 0.71f, 0.53f});
+        r.Line({cx - 9 * s, cy + 8 * s}, {cx, cy - 3 * s}, 2 * s, {0.36f, 0.32f, 0.23f});
+        r.Line({cx, cy - 3 * s}, {cx + 8 * s, cy - 9 * s}, 2 * s, {0.36f, 0.32f, 0.23f});
+    }
+    if (i == 6)
+    {
+        r.Line({cx - 15 * s, cy + 5 * s}, {cx + 14 * s, cy - 5 * s}, 14 * s, {0.45f, 0.28f, 0.12f});
+        r.Ellipse({cx + 14 * s, cy - 5 * s}, 5 * s, 7 * s, {0.76f, 0.57f, 0.3f});
+    }
+    else if (i == 7)
+    {
+        for (int loop = 0; loop < 3; ++loop)
+        {
+            r.Ellipse({cx, cy + loop * 4 * s}, 14 * s, 6 * s, {0.74f, 0.62f, 0.39f});
+            r.Ellipse({cx, cy + loop * 4 * s}, 9 * s, 3 * s, Color(0.085f, 0.10f, 0.17f));
+        }
+    }
 }
 
 // Keep colors separate from layout so future levels can supply their own palette.
@@ -212,69 +284,7 @@ inline void DrawInventoryPanel(Renderer& r,
         if (!occupied || (view.dragItem == i && view.dragSource == slot))
             continue;
         float cx = x + cell * 0.5f, cy = y + cell * 0.42f, s = cell / 64;
-        if (i == 0)
-        {
-            DrawEquipmentItem(r, i, {cx, y + cell * 0.5f}, s);
-        }
-        else if (i == 1)
-        {
-            r.Rect(cx - 10 * s, cy - 10 * s, 20 * s, 25 * s, {0.75f, 0.8f, 0.7f});
-            r.Rect(cx - 7 * s, cy - 16 * s, 14 * s, 6 * s, {0.43f, 0.22f, 0.14f});
-            r.Rect(cx - 6 * s, cy, 12 * s, 3 * s, {0.75f, 0.17f, 0.13f});
-            r.Rect(cx - 1.5f * s, cy - 4.5f * s, 3 * s, 12 * s, {0.75f, 0.17f, 0.13f});
-        }
-        else if (i == 2)
-        {
-            r.Line({cx - 14 * s, cy + 10 * s},
-                   {cx + 11 * s, cy - 10 * s},
-                   7 * s,
-                   {0.54f, 0.37f, 0.21f});
-            r.Line({cx - 10 * s, cy - 10 * s},
-                   {cx + 14 * s, cy + 6 * s},
-                   5 * s,
-                   {0.47f, 0.55f, 0.53f});
-        }
-        else if (i == 3)
-        {
-            r.Rect(cx - 12 * s, cy - 10 * s, 24 * s, 24 * s, {0.65f, 0.53f, 0.25f});
-            r.Ellipse({cx, cy - 10 * s}, 12 * s, 4 * s, {0.79f, 0.79f, 0.64f});
-        }
-        else if (i == 4)
-        {
-            r.Rect(cx - 14 * s, cy - 6 * s, 28 * s, 20 * s, {0.65f, 0.79f, 0.71f});
-            r.Rect(cx - 3 * s, cy - 6 * s, 6 * s, 20 * s, {0.36f, 0.48f, 0.4f});
-        }
-        else if (i == 5)
-        {
-            r.Ellipse({cx, cy}, 17 * s, 11 * s, {0.48f, 0.32f, 0.19f});
-            r.Ellipse({cx - 5 * s, cy - 2 * s}, 7 * s, 5 * s, {0.62f, 0.44f, 0.28f});
-        }
-        else if (i == 8)
-        {
-            DrawEquipmentItem(r, i, {cx, y + cell * 0.5f}, s);
-        }
-        else
-        {
-            r.Rect(cx - 13 * s, cy - 15 * s, 26 * s, 30 * s, {0.78f, 0.71f, 0.53f});
-            r.Line({cx - 9 * s, cy + 8 * s}, {cx, cy - 3 * s}, 2 * s, {0.36f, 0.32f, 0.23f});
-            r.Line({cx, cy - 3 * s}, {cx + 8 * s, cy - 9 * s}, 2 * s, {0.36f, 0.32f, 0.23f});
-        }
-        if (i == 6)
-        {
-            r.Line({cx - 15 * s, cy + 5 * s},
-                   {cx + 14 * s, cy - 5 * s},
-                   14 * s,
-                   {0.45f, 0.28f, 0.12f});
-            r.Ellipse({cx + 14 * s, cy - 5 * s}, 5 * s, 7 * s, {0.76f, 0.57f, 0.3f});
-        }
-        else if (i == 7)
-        {
-            for (int loop = 0; loop < 3; ++loop)
-            {
-                r.Ellipse({cx, cy + loop * 4 * s}, 14 * s, 6 * s, {0.74f, 0.62f, 0.39f});
-                r.Ellipse({cx, cy + loop * 4 * s}, 9 * s, 3 * s, theme.slot);
-            }
-        }
+        DrawInventoryItem(r, i, {cx, y + cell * 0.5f}, s);
         if (i != 8)
             r.Text(x + cell - 5,
                    y + cell - 5,
@@ -287,7 +297,7 @@ inline void DrawInventoryPanel(Renderer& r,
     }
     float cx = (left + 28 + gridLeft - 24) * 0.5f;
     const InventoryLayout layout(width, height);
-    r.Character({(left + 28 + layout.gearX) * 0.5f, top + 220}, 1.65f, 0, 0, false);
+    r.Character({(left + 28 + cell + layout.gearX) * 0.5f, top + 220}, 1.65f, 0, 0, false);
     for (int gear = 0; gear < 2; ++gear)
     {
         const float gx = layout.gearX, gy = layout.GearY(gear);
@@ -340,8 +350,31 @@ inline void DrawInventoryPanel(Renderer& r,
                        true);
         }
     }
+    {
+        float gx = left + 28, gy = layout.GearY(0) + (cell + 8) * 0.5f;
+        r.Rect(gx, gy, cell, cell, theme.border);
+        r.Rect(gx + 1, gy + 1, cell - 2, cell - 2, theme.slot);
+        Vec2 center{gx + cell * 0.5f, gy + cell * 0.5f};
+        if (status.healingEquipped && view.dragSource != -4)
+        {
+            DrawInventoryItem(r, 1, center, cell / 64);
+            r.Text(gx + cell - 5,
+                   gy + cell - 5,
+                   std::to_wstring(status.items[1]),
+                   Color(),
+                   1,
+                   false,
+                   false,
+                   true);
+        }
+        else
+        {
+            r.Rect(center.x - 3, center.y - 14, 6, 28, {0.8f, 0.84f, 0.79f, 0.18f});
+            r.Rect(center.x - 14, center.y - 3, 28, 6, {0.8f, 0.84f, 0.79f, 0.18f});
+        }
+    }
     if (view.dragItem >= 0)
-        DrawEquipmentItem(
+        DrawInventoryItem(
             r, view.dragItem, {static_cast<float>(mouseX), static_cast<float>(mouseY)}, cell / 64);
     r.Text(left + 28,
            top + 264,
@@ -573,15 +606,14 @@ inline void ClickInventoryPanel(int width,
     }
     const int slot =
         InventoryLayout(width, height).Hit(static_cast<float>(mouseX), static_cast<float>(mouseY));
-    int item = slot >= 0                             ? InventorySlots(status)[slot]
-               : slot == -2 && status.meleeEquipped  ? 8
-               : slot == -3 && status.rangedEquipped ? 0
-                                                     : -1;
-    if (item == 0 || item == 8)
+    int item = slot >= 0                              ? InventorySlots(status)[slot]
+               : slot == -2 && status.meleeEquipped   ? 8
+               : slot == -3 && status.rangedEquipped  ? 0
+               : slot == -4 && status.healingEquipped ? 1
+                                                      : -1;
+    if (item >= 0)
     {
         view.dragItem = item;
         view.dragSource = slot;
     }
-    else if (item == 3 || item == 4)
-        view.selectedItem = item;
 }

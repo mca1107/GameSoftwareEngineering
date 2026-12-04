@@ -1031,7 +1031,7 @@ void Chapter1::Person(Renderer& r, Vec2 position, bool player)
         r.DrawModel(Renderer::Model::Axe,
                     {p.x, p.y - 25 * scale},
                     scale,
-                    -1.5707963f - (std::min)(1.0f, m_BreakTime / 0.55f) * 2.45f);
+                    -1.5707963f + (std::min)(1.0f, m_BreakTime / 0.55f) * 1.5707963f);
     r.Character(p,
                 scale * 0.76f,
                 player ? m_Facing : 0,
@@ -1114,7 +1114,7 @@ void Chapter1::DrawUI(Renderer& r)
         Vec2 p = Project(m_Player.x, m_Player.y);
         p.y -= 108 * m_Scale / 30;
         DrawKeyIcon(r, {p.x - 20, p.y}, L"E");
-        DrawCursorGuide(r, {p.x + 18, p.y - 12});
+        DrawCursorGuide(r, {p.x + 18, p.y - 14});
     }
     if (m_MoveHintActive)
     {

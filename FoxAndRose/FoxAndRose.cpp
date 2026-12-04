@@ -117,6 +117,7 @@ InventoryStatus CurrentStatus()
     status.items[8] = (status.items[8] || Journey().axeOwned) ? 1 : 0;
     status.meleeEquipped = Journey().axeEquipped && status.items[8] > 0;
     status.rangedEquipped = Journey().stoneEquipped && status.items[0] > 0;
+    status.healingEquipped = Journey().medicineEquipped && status.items[1] > 0;
     InventorySlots(status);
     status.skillsUnlocked[0] = Journey().dashUnlocked;
     return status;
@@ -426,7 +427,7 @@ void KeyDown(unsigned char key, int, int)
             Journey().activeRegion = 0;
         }
     }
-    if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness && key == 'h')
+    if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness && key == 'g')
     {
         wilderness->Heal();
     }
