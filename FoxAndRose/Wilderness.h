@@ -310,7 +310,12 @@ public:
                 break;
             }
         }
-        if (m_Combat.knockbackTime <= 0 && m_Combat.Attack(position, target, ranged))
+        const float diagonal = 0.70710678f;
+        const Vec2 forward = facing == 1   ? Vec2{-diagonal, diagonal}
+                             : facing == 2 ? Vec2{diagonal, -diagonal}
+                             : facing == 3 ? Vec2{-diagonal, -diagonal}
+                                           : Vec2{diagonal, diagonal};
+        if (m_Combat.knockbackTime <= 0 && m_Combat.Attack(position, target, ranged, forward))
         {
             if (ranged)
             {
@@ -1455,11 +1460,6 @@ private:
                    8,
                    {0.65f, 0.23f, 0.16f});
         }
-        r.Text(28,
-               m_Height - 32,
-               L"WASD 이동 · F 상호작용 · E 인벤토리 · LMB 파이프 · RMB 돌 · H 회복",
-               {0.93f, 0.88f, 0.7f},
-               0.65f);
         if (m_Combat.noticeTime > 0)
             r.Text(m_Width * 0.5f, m_Height - 68, m_Combat.notice, {0.95f, 0.8f, 0.5f}, 0.8f, true);
         if (m_MerchantDialogue != MerchantDialogue::None)

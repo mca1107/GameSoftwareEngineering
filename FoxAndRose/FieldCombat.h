@@ -144,21 +144,23 @@ public:
         return false;
     }
 
-    bool Attack(Vec2 player, Vec2 target, bool ranged)
+    bool Attack(Vec2 player, Vec2 target, bool ranged, Vec2 forward)
     {
         if (!Journey().attackUnlocked || stats.hp <= 0 || m_AttackTimer > 0)
             return false;
-        if ((ranged && !Journey().stoneEquipped) || (!ranged && !Journey().axeEquipped))
+        if ((ranged && (!Journey().stoneEquipped || ammo <= 0)) || (!ranged && !Journey().axeEquipped))
         {
-            Notify(L"인벤토리에서 무기를 장착하세요.");
+            Notify(L"무기가 장착되어 있지 않습니다");
             return false;
         }
         aim = Direction(player, target);
+        if (aim.x * forward.x + aim.y * forward.y < 0.5f)
+            return false;
         if (ranged)
         {
             if (!ammo)
             {
-                Notify(L"돌이 없습니다.");
+
                 return false;
             }
             Unit* stone = Reuse(Kind::Stone);
@@ -182,7 +184,7 @@ public:
                 Vec2 d = Direction(player, enemy->LocalPosition());
                 if (WorldMap::Distance(player, enemy->LocalPosition()) <=
                         2.3f + CharacterRadius(*enemy) &&
-                    d.x * aim.x + d.y * aim.y >= 0 &&
+                    d.x * aim.x + d.y * aim.y >= 0 && d.x * forward.x + d.y * forward.y >= 0.5f &&
                     SharedWorldMap().ClearLine(player, enemy->LocalPosition()))
                     Hit(*enemy, stats.MeleeDamage(), aim);
             }
@@ -239,17 +241,17 @@ public:
             }
         }
         if (found)
-            Notify(L"물자를 회수했습니다. 인벤토리에서 확인하세요.");
-        return found;
+
+            return found;
     }
 
     void Heal()
     {
-        if (stats.hp <= 0 || medicine <= 0 || stats.hp == stats.maxHp)
+        if (!Journey().medicineEquipped || stats.hp <= 0 || medicine <= 0 ||
+            stats.hp == stats.maxHp)
             return;
         --medicine;
         stats.hp = (std::min)(stats.maxHp, stats.hp + 45);
-        Notify(L"회복약 사용 · HP +45");
     }
 
     void Respawn(Vec2& player)
@@ -715,8 +717,7 @@ private:
 
     void Gain(int amount)
     {
-        if (stats.Gain(amount))
-            Notify(L"레벨 상승! 능력치가 증가했습니다.");
+        stats.Gain(amount);
     }
 
     void Hit(Unit& u, int damage, Vec2 direction)

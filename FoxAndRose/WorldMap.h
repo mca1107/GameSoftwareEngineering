@@ -409,7 +409,7 @@ struct WorldMap
         paint(30, 90, 75, 106, WorldTerrain::Forest);
         paint(65, 150, 74, 209, WorldTerrain::Forest);
         paint(30, 264, 78, 276, WorldTerrain::Forest);
-        paint(int(regions[0].x + 10), 119, 92, 121, WorldTerrain::Road);
+        paint(int(regions[0].x - 7), 119, 92, 121, WorldTerrain::Road);
         paint(93, 117, 164, 123, WorldTerrain::Road);
         paint(175, 117, 200, 123, WorldTerrain::Road);
         paint(196, 88, 200, 120, WorldTerrain::Road);
@@ -655,7 +655,7 @@ enum class JourneyEnding
 struct JourneyProgress
 {
     bool axeOwned = false;
-    bool axeEquipped = false, stoneEquipped = false;
+    bool axeEquipped = false, stoneEquipped = false, medicineEquipped = false;
     bool dashUnlocked = false;
     bool attackUnlocked = false;
     unsigned visited = 0;
