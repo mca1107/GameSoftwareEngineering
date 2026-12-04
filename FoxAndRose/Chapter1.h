@@ -184,6 +184,7 @@ private:
     void BuildEnclosures();
     bool ClearLine(Vec2 from, Vec2 to, int ignoreKind = -1) const;
     Vec2 TargetRadii(int target, float expansion = 1.4f) const;
+    bool WithinTargetRange(int target) const;
     int Target() const;
     Vec2 TargetPosition(int target) const;
     void Notify(const std::wstring& text);

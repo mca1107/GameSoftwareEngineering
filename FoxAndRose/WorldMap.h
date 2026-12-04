@@ -383,7 +383,10 @@ struct WorldMap
         }
         villages[0] = {{65, 55}, "솔그늘 마을", "북서쪽 숲에 둘러싸인 마을", 5, 5};
         villages[1] = {{125, 255}, "물버들 마을", "남쪽 강변의 마을", 5, 5};
-        regions = {{{32.0f, 120.0f},
+        float exitLeft = 0;
+        for (const auto& part : WildernessExitParts)
+            exitLeft = (std::min)(exitLeft, part.x);
+        regions = {{{30.0f - exitLeft, 120.0f},
                     {211.5f, 90.5f},
                     {300, 40},
                     {340, 40},
@@ -406,7 +409,7 @@ struct WorldMap
         paint(30, 90, 75, 106, WorldTerrain::Forest);
         paint(65, 150, 74, 209, WorldTerrain::Forest);
         paint(30, 264, 78, 276, WorldTerrain::Forest);
-        paint(42, 119, 92, 121, WorldTerrain::Road);
+        paint(int(regions[0].x + 10), 119, 92, 121, WorldTerrain::Road);
         paint(93, 117, 164, 123, WorldTerrain::Road);
         paint(175, 117, 200, 123, WorldTerrain::Road);
         paint(196, 88, 200, 120, WorldTerrain::Road);
@@ -515,7 +518,7 @@ struct WorldMap
                 unsigned v = unsigned(x * 73856093u) ^ unsigned(y * 19349663u);
                 v ^= v >> 13;
                 if (!InPlayableArea(p) || VillageAt(p) >= 0 || nearPath(p) ||
-                    Distance(p, regions[0]) < 14 || Distance(p, regions[1]) < 10 ||
+                    Distance(p, regions[0]) < 15 || Distance(p, regions[1]) < 10 ||
                     (x >= 47 && x <= 67 && y >= 278))
                 {
                     continue;

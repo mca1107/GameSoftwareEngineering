@@ -220,10 +220,71 @@ void Renderer::Flush()
     m_Vertices.clear();
 }
 
+void Renderer::SetPolygonClip(const std::vector<Vec2>& polygon)
+{
+    m_PolygonClip = polygon;
+    m_ClipCenter = {};
+    for (Vec2 p : polygon)
+    {
+        m_ClipCenter.x += p.x / polygon.size();
+        m_ClipCenter.y += p.y / polygon.size();
+    }
+}
+
 void Renderer::Triangle(Vec2 a, Vec2 b, Vec2 c, Color t)
 {
-    for (Vec2 p : {a, b, c})
+    auto emit = [&](Vec2 p)
+    {
         m_Vertices.push_back({p.x, p.y, 0, 0, t.r, t.g, t.b, t.a});
+    };
+    if (m_PolygonClip.empty())
+    {
+        for (Vec2 p : {a, b, c})
+            emit(p);
+        return;
+    }
+    auto cross = [](Vec2 a, Vec2 b, Vec2 p)
+    {
+        return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    };
+    // Intersect with each triangle of the same fan used to draw the parchment.
+    // Stack storage avoids allocating for every small terrain tile.
+    for (size_t i = 0; i < m_PolygonClip.size(); ++i)
+    {
+        Vec2 clip[] = {
+            m_ClipCenter, m_PolygonClip[i], m_PolygonClip[(i + 1) % m_PolygonClip.size()]};
+        float sign = cross(clip[0], clip[1], clip[2]) >= 0 ? 1.0f : -1.0f;
+        Vec2 input[8] = {a, b, c}, output[8];
+        int count = 3;
+        for (int edge = 0; edge < 3 && count; ++edge)
+        {
+            int written = 0;
+            Vec2 start = clip[edge], end = clip[(edge + 1) % 3];
+            for (int j = 0; j < count; ++j)
+            {
+                Vec2 p = input[j], q = input[(j + 1) % count];
+                float dp = cross(start, end, p) * sign, dq = cross(start, end, q) * sign;
+                if (dp >= 0)
+                    output[written++] = p;
+                if ((dp >= 0) != (dq >= 0))
+                {
+                    float f = dp / (dp - dq);
+                    output[written++] = {p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f};
+                }
+            }
+            count = written;
+            for (int j = 0; j < count; ++j)
+                input[j] = output[j];
+        }
+        for (int j = 1; j + 1 < count; ++j)
+        {
+            if (std::abs(cross(input[0], input[j], input[j + 1])) < 0.00001f)
+                continue;
+            emit(input[0]);
+            emit(input[j]);
+            emit(input[j + 1]);
+        }
+    }
 }
 
 void Renderer::Quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color)

@@ -97,6 +97,10 @@ inline void DrawStoryMapFragment(
                    project(polygon[(i + 1) % polygon.size()]),
                    paper);
     }
+    std::vector<Vec2> screenPolygon;
+    for (Vec2 p : polygon)
+        screenPolygon.push_back(project(p));
+    r.SetPolygonClip(screenPolygon);
     const auto& map = SharedWorldMap();
     for (int yy = 0; yy < WorldMap::Height; ++yy)
     {
@@ -106,8 +110,8 @@ inline void DrawStoryMapFragment(
             {
                 continue;
             }
-            Vec2 a{(xx - 20) / 840.0f, (yy - 10) / 600.0f};
-            Vec2 b{(xx - 19) / 840.0f, (yy - 9) / 600.0f};
+            Vec2 a{xx / 840.0f, (yy - 10) / 600.0f};
+            Vec2 b{(xx + 1) / 840.0f, (yy - 9) / 600.0f};
             if (!StoryMapContains(polygon, a) || !StoryMapContains(polygon, b) ||
                 !StoryMapContains(polygon, {a.x, b.y}) || !StoryMapContains(polygon, {b.x, a.y}))
             {
@@ -134,7 +138,7 @@ inline void DrawStoryMapFragment(
     }
     for (int i = 0; i < 2; ++i)
     {
-        Vec2 normalized{(map.regions[i].x - 20) / 840, (map.regions[i].y - 10) / 600};
+        Vec2 normalized{map.regions[i].x / 840, (map.regions[i].y - 10) / 600};
         if (!StoryMapContains(polygon, normalized))
         {
             continue;
@@ -197,7 +201,7 @@ inline void DrawStoryMapFragment(
         auto terrain = [&](float px, float py)
         {
             Vec2 anchor = map.regions[0];
-            return Vec2{(anchor.x - 20) / 840 + (0.022f + py * 0.0044f - 0.11f) * 0.45f,
+            return Vec2{anchor.x / 840 + (0.022f + py * 0.0044f - 0.11f) * 0.45f,
                         (anchor.y - 10) / 600 + (0.055f + (42 - px) * 0.006f - 0.18f) * 0.45f};
         };
         auto wash = [&](Vec2 p, float rx, float ry, Color color)
@@ -287,6 +291,7 @@ inline void DrawStoryMapFragment(
         Vec2 fire = terrain(8.5f, 36.5f);
         wash(fire, 0.003f, 0.005f, {0.86f, 0.45f, 0.16f, 0.55f});
     }
+    r.SetPolygonClip();
 }
 
 // Captions are a final layer, after every recovered piece and its illustration.
