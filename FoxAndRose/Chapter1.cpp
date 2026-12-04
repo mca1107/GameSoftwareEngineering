@@ -440,6 +440,11 @@ void Chapter1::Update(float dt, const bool* keys)
         m_EquipHintActive = false;
         m_EquipLearned = true;
     }
+    else if (!m_EquipLearned && m_HasAxe && m_Quest == Quest::Leaving && !DialogueActive() &&
+             WithinTargetRange(5))
+    {
+        m_EquipHintActive = true;
+    }
     m_Time += dt;
     if (m_EntranceTime < 1.2f)
     {
