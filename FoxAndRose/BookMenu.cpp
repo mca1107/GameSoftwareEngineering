@@ -563,7 +563,7 @@ void BookMenu::Draw(Renderer& r, int width, int height, int mouseX, int mouseY) 
         page(m_Spread * 2 + 1, Spine);
     }
     layout.Apply(r);
-    if (m_Open && still)
+    if (m_Open && still && !m_EnterFirstChapter)
     {
         Fold(r, false, FoldHit(mouse, false));
         if (m_Spread < SpreadCount - 1)
