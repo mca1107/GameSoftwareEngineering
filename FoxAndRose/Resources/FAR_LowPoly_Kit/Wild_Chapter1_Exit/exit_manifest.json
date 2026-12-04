@@ -1,6 +1,6 @@
 {
   "asset": "Chapter1_Exit_Surroundings",
-  "triangles": 7885,
+  "triangles": 14581,
   "degenerate_triangles": 0,
   "anchor": [
     0,
@@ -15,8 +15,8 @@
     0
   ],
   "bounds_min": [
-    -7.146448135375977,
-    -8.130000114440918,
+    -9.210000991821289,
+    -8.139999389648438,
     -0.09945661574602127
   ],
   "bounds_max": [
@@ -35,6 +35,14 @@
     "Ground_Margins",
     "Exit_Vegetation",
     "Exit_Debris",
-    "Placement_Anchors"
-  ]
+    "Placement_Anchors",
+    "Boundary_Return_-1_0",
+    "Boundary_Return_-1_1",
+    "Boundary_Return_-1_2",
+    "Boundary_Return_1_0",
+    "Boundary_Return_1_1",
+    "Boundary_Return_1_2"
+  ],
+  "fence_return_length": 9,
+  "fence_return_panels": 6
 }

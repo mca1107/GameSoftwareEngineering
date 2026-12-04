@@ -84,7 +84,7 @@ struct InventoryLayout
 
     float GearY(int gear) const
     {
-        return top + 88 + gear * (cell + 14);
+        return gridTop + gear * (cell + 14);
     }
 
     int Hit(float x, float y) const
@@ -286,8 +286,6 @@ inline void DrawInventoryPanel(Renderer& r,
                    true);
     }
     float cx = (left + 28 + gridLeft - 24) * 0.5f;
-    if (status.equipTutorial)
-        r.Text(left + 28, top + 54, L"도끼를 근접 무기 칸으로 드래그", theme.highlight, 0.7f);
     const InventoryLayout layout(width, height);
     r.Character({(left + 28 + layout.gearX) * 0.5f, top + 220}, 1.65f, 0, 0, false);
     for (int gear = 0; gear < 2; ++gear)
@@ -297,6 +295,36 @@ inline void DrawInventoryPanel(Renderer& r,
         r.Rect(
             gx, gy, cell, cell, status.equipTutorial && gear == 0 ? theme.highlight : theme.border);
         r.Rect(gx + 1, gy + 1, cell - 2, cell - 2, theme.slot);
+        if (!equipped || view.dragSource == -2 - gear)
+        {
+            const float x = gx + cell * 0.5f, y = gy + cell * 0.5f, s = cell / 64;
+            const Color faint{0.80f, 0.84f, 0.79f, 0.18f};
+            if (gear == 0)
+            {
+                r.Quad({x - 3 * s, y + 8 * s},
+                       {x + 3 * s, y + 8 * s},
+                       {x + 3 * s, y - 12 * s},
+                       {x - 3 * s, y - 12 * s},
+                       faint);
+                r.Triangle(
+                    {x - 3 * s, y - 12 * s}, {x + 3 * s, y - 12 * s}, {x, y - 19 * s}, faint);
+                r.Line({x - 9 * s, y + 9 * s}, {x + 9 * s, y + 9 * s}, 3 * s, faint);
+                r.Line({x, y + 11 * s}, {x, y + 19 * s}, 4 * s, faint);
+            }
+            else
+            {
+                for (int i = 0; i < 12; ++i)
+                {
+                    float a = -1.5707963f + i * 3.1415926f / 12;
+                    float b = a + 3.1415926f / 12;
+                    r.Line({x - 7 * s + 17 * s * std::cos(a), y + 19 * s * std::sin(a)},
+                           {x - 7 * s + 17 * s * std::cos(b), y + 19 * s * std::sin(b)},
+                           2 * s,
+                           faint);
+                }
+                r.Line({x - 7 * s, y - 19 * s}, {x - 7 * s, y + 19 * s}, s, faint);
+            }
+        }
         if (equipped && view.dragSource != -2 - gear)
         {
             DrawEquipmentItem(

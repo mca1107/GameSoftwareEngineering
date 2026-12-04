@@ -171,6 +171,8 @@ public:
                       Color tint = Color(),
                       float* top = nullptr);
     void Flush();
+    // Solid UI geometry only; the polygon is a star-shaped, non-overlapping fan.
+    void SetPolygonClip(const std::vector<Vec2>& polygon = {});
     void Triangle(Vec2 a, Vec2 b, Vec2 c, Color color);
     void Quad(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Color color);
     void Rect(float x, float y, float width, float height, Color color);
@@ -252,5 +254,7 @@ private:
     GLuint m_Program = 0, m_VBO = 0, m_VAO = 0;
     GLint m_Viewport = -1, m_Textured = -1;
     std::vector<Vertex> m_Vertices;
+    std::vector<Vec2> m_PolygonClip;
+    Vec2 m_ClipCenter;
     std::map<std::wstring, TextImage> m_Text;
 };

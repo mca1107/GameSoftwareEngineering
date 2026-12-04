@@ -444,6 +444,11 @@ void Chapter1::Update(float dt, const bool* keys)
         m_EquipHintActive = false;
         m_EquipLearned = true;
     }
+    else if (!m_EquipLearned && m_HasAxe && m_Quest == Quest::Leaving && !DialogueActive() &&
+             WithinTargetRange(5))
+    {
+        m_EquipHintActive = true;
+    }
     if (!m_Scene.Root().IsActive())
     {
         return;

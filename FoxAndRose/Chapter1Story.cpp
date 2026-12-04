@@ -152,6 +152,19 @@ Vec2 Chapter1::TargetPosition(int target) const
     }
 }
 
+bool Chapter1::WithinTargetRange(int target) const
+{
+    Vec2 p = TargetPosition(target);
+    Vec2 center = Project(p.x, p.y), player = Project(m_Player.x, m_Player.y);
+    Vec2 radius = TargetRadii(target);
+    float nx = (player.x - center.x) / radius.x, ny = (player.y - center.y) / radius.y;
+    return nx * nx + ny * ny <= 1 && ClearLine(m_Player,
+                                               p,
+                                               target == 5   ? 20
+                                               : target == 6 ? 14
+                                                             : -1);
+}
+
 int Chapter1::Target() const
 {
     if (DialogueActive() || m_Quest == Quest::Complete)
@@ -162,30 +175,23 @@ int Chapter1::Target() const
     float nearest = 1e9f;
     for (int target = 0; target < 7; ++target)
     {
-        bool enabled = (target == 0 && m_Quest == Quest::ReturningHome && !m_Deposited) ||
-                       (target == 1 && m_Quest == Quest::Collecting && !m_HasFood) ||
-                       (target == 2 && m_Quest == Quest::Collecting && !m_HasSupplies) ||
-                       (target == 3 && m_Quest == Quest::ReturningHome && m_Deposited) ||
-                       (target == 4 &&
-                        (m_Quest == Quest::FollowingSound || m_Quest == Quest::InspectingMap)) ||
-                       (target == 5 && m_Quest == Quest::Leaving && m_HasAxe) ||
-                       (target == 6 && m_Quest == Quest::Leaving && !m_HasAxe);
+        bool enabled =
+            (target == 0 && m_Quest == Quest::ReturningHome && !m_Deposited) ||
+            (target == 1 && m_Quest == Quest::Collecting && !m_HasFood) ||
+            (target == 2 && m_Quest == Quest::Collecting && !m_HasSupplies) ||
+            (target == 3 && m_Quest == Quest::ReturningHome && m_Deposited) ||
+            (target == 4 &&
+             (m_Quest == Quest::FollowingSound || m_Quest == Quest::InspectingMap)) ||
+            (target == 5 && m_Quest == Quest::Leaving && m_HasAxe && Journey().axeEquipped) ||
+            (target == 6 && m_Quest == Quest::Leaving && !m_HasAxe);
         if (!enabled)
         {
             continue;
         }
         Vec2 p = TargetPosition(target);
         float distance = StoryDistance(m_Player, p);
-        Vec2 center = Project(p.x, p.y), player = Project(m_Player.x, m_Player.y);
-        Vec2 radius = TargetRadii(target);
-        float nx = (player.x - center.x) / radius.x, ny = (player.y - center.y) / radius.y;
-        // Use the maximum pulse extent so availability does not flicker with animation.
-        if (nx * nx + ny * ny <= 1 && distance < nearest &&
-            ClearLine(m_Player,
-                      p,
-                      target == 5   ? 20
-                      : target == 6 ? 14
-                                    : -1))
+        // Share the stable maximum interaction radius with the proximity tutorial.
+        if (distance < nearest && WithinTargetRange(target))
         {
             nearest = distance;
             result = target;
@@ -254,7 +260,6 @@ void Chapter1::Interact()
     case 5:
         if (!Journey().axeEquipped)
         {
-            m_EquipHintActive = !m_EquipLearned;
             return;
         }
         m_EquipHintActive = false;

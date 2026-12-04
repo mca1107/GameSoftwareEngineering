@@ -190,7 +190,17 @@ inline Vec2 PlaceGuideIcon(float width,
 
 inline void DrawCursorGuide(Renderer& r, Vec2 p)
 {
-    r.Triangle(p, {p.x + 3, p.y + 27}, {p.x + 20, p.y + 19}, {0.1f, 0.12f, 0.13f});
-    r.Triangle({p.x + 2, p.y + 3}, {p.x + 5, p.y + 22}, {p.x + 16, p.y + 17}, {1, 1, 1});
-    r.Line({p.x + 10, p.y + 17}, {p.x + 16, p.y + 29}, 5, {1, 1, 1});
+    // Standard arrow pointer: sharp tip, notch, and a narrow diagonal stem.
+    const Vec2 points[] = {{0, 0}, {0, 26}, {7, 20}, {13, 32}, {18, 29}, {12, 18}, {22, 18}};
+    const int triangles[][3] = {{0, 1, 2}, {0, 2, 5}, {0, 5, 6}, {2, 3, 4}, {2, 4, 5}};
+    for (const auto& tri : triangles)
+        r.Triangle({p.x + points[tri[0]].x, p.y + points[tri[0]].y},
+                   {p.x + points[tri[1]].x, p.y + points[tri[1]].y},
+                   {p.x + points[tri[2]].x, p.y + points[tri[2]].y},
+                   {1, 1, 1});
+    for (int i = 0; i < 7; ++i)
+        r.Line({p.x + points[i].x, p.y + points[i].y},
+               {p.x + points[(i + 1) % 7].x, p.y + points[(i + 1) % 7].y},
+               1.5f,
+               {0.08f, 0.09f, 0.1f});
 }
