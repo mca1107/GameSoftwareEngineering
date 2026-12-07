@@ -100,6 +100,8 @@ struct WorldMap
     std::array<bool, 5> rewards{};
     bool trailQuest = false, bridgeQuest = false, bridgeRepaired = false;
     int timber = 0, rope = 0;
+    int forestQuest = 0, rescueQuest = 0, forestKills = 0;
+    bool leoSeen = false;
 
     bool InPlayableArea(Vec2 p, float radius = 0) const
     {
