@@ -221,13 +221,50 @@ public:
 
     bool DialogueActive() const
     {
-        return !region &&
-               (m_MerchantDialogue != MerchantDialogue::None ||
-                (m_IntroPage >= 0 && m_IntroPage < 3) || m_Lesson != 0 || !m_QuestLine.empty());
+        return !region && (m_MerchantDialogue != MerchantDialogue::None ||
+                           (m_IntroPage >= 0 && m_IntroPage < 3) || m_Lesson != 0 ||
+                           !m_QuestLine.empty() || !m_VillageLines.empty());
     }
 
     void AdvanceDialogue()
     {
+        if (!m_VillageLines.empty())
+        {
+            if (++m_VillagePage < m_VillageLines.size())
+                return;
+            auto& map = SharedWorldMap();
+            if (m_VillageFinish == 1)
+            {
+                map.forestQuest = 1;
+                journal.tracked = 1;
+                m_Combat.EnsureForestTargets();
+            }
+            if (m_VillageFinish == 2)
+            {
+                map.rescueQuest = 1;
+                journal.tracked = 2;
+            }
+            if (m_VillageFinish == 3)
+                map.rescueQuest = 2;
+            if (m_VillageFinish == 4 && map.forestQuest == 1)
+            {
+                map.forestQuest = 2;
+                map.CollectBridgeMaterial(0);
+                m_Combat.medicine += 2;
+            }
+            if (m_VillageFinish == 5 && map.rescueQuest == 2)
+            {
+                map.rescueQuest = 3;
+                map.CollectBridgeMaterial(1);
+                m_Combat.medicine += 2;
+                if (auto* leo = Leo())
+                    leo->home = leo->LocalPosition();
+            }
+            m_VillageLines.clear();
+            m_VillagePage = 0;
+            m_VillageFinish = 0;
+            return;
+        }
         if (!m_QuestLine.empty())
         {
             m_QuestLine.clear();
@@ -336,6 +373,24 @@ public:
         }
         auto& map = SharedWorldMap();
         int target = NearbyQuestTarget();
+        if (target == 6)
+        {
+            VillageDialogue(3);
+            return true;
+        }
+        if (target == 0 || target == 1)
+        {
+            if (target == 0)
+                VillageDialogue(map.forestQuest == 0 ? 1 : map.forestKills >= 10 ? 4 : 6);
+            else
+                VillageDialogue(
+                    map.rescueQuest == 0 ? 2
+                    : map.rescueQuest == 2 && Leo() &&
+                            WorldMap::Distance(Leo()->LocalPosition(), QuestTargetPosition(1)) < 4
+                        ? 5
+                        : 7);
+            return true;
+        }
         if (target >= 0)
         {
             if (target == 5)
@@ -462,6 +517,17 @@ public:
                     }
                 }
                 Reveal();
+            }
+        }
+        if (!region && SharedWorldMap().rescueQuest == 1 && !SharedWorldMap().leoSeen && Leo())
+        {
+            Vec2 p = Project(Leo()->LocalPosition());
+            if (p.x > 0 && p.x < m_Width && p.y > 60 && p.y < m_Height &&
+                SharedWorldMap().ClearLine(position, Leo()->LocalPosition()))
+            {
+                SharedWorldMap().leoSeen = true;
+                m_QuestLine = L"'어디선가 어린아이의 울음소리가 들린다.'";
+                moving = m_Running = false;
             }
         }
         stamina.Update(dt, m_Running);
@@ -704,12 +770,33 @@ public:
     }
 
 private:
+    struct VillageLine
+    {
+        const wchar_t* name;
+        const wchar_t* text;
+    };
+
+    std::vector<VillageLine> m_VillageLines;
+    size_t m_VillagePage = 0;
+    int m_VillageFinish = 0;
+
+    FieldCombat::Unit* Leo() const
+    {
+        for (auto* u : m_Combat.units)
+            if (u->leo)
+                return u;
+        return nullptr;
+    }
+
+    void VillageDialogue(int kind);
     std::wstring m_QuestLine;
     bool m_Arrived = false;
 
     Vec2 QuestTargetPosition(int id) const
     {
         const auto& map = SharedWorldMap();
+        if (id == 6 && Leo())
+            return Leo()->LocalPosition();
         if (id < 2)
         {
             for (const auto* unit : m_Combat.units)
@@ -730,9 +817,9 @@ private:
         const auto& map = SharedWorldMap();
         int nearest = -1;
         float distance = 2.5f;
-        for (int id = 0; id < 6; ++id)
+        for (int id = 0; id < 7; ++id)
         {
-            if (id < 5 ? map.rewards[id] : map.bridgeRepaired)
+            if (id == 6 ? map.rescueQuest != 1 : id < 5 ? map.rewards[id] : map.bridgeRepaired)
             {
                 continue;
             }
@@ -751,7 +838,21 @@ private:
     {
         const auto& map = SharedWorldMap();
         std::vector<std::pair<Vec2, GoalIcon>> targets;
-        if (!map.bridgeQuest)
+        if (journal.tracked == 1)
+        {
+            if (map.forestKills >= 10)
+                targets.push_back({QuestTargetPosition(0), GoalIcon::Talk});
+            else
+                for (auto* u : m_Combat.units)
+                    if (u->active && u->kind == FieldCombat::Kind::Enemy &&
+                        WorldMap::Distance(u->LocalPosition(), map.villages[0].center) <= 45)
+                        targets.push_back({u->LocalPosition(), GoalIcon::Depart});
+        }
+        else if (journal.tracked == 2)
+            targets.push_back(
+                {map.rescueQuest == 1 ? QuestTargetPosition(6) : QuestTargetPosition(1),
+                 GoalIcon::Talk});
+        else if (!map.bridgeQuest)
         {
             targets.push_back({{163, 120}, GoalIcon::Depart});
         }
@@ -1500,17 +1601,26 @@ private:
                                              L"'일단 지도에 그려진 길을 따라가 볼까?'"};
             float top = m_Height - 180.0f;
             r.Rect(24, top, m_Width - 48.0f, 160, {0.025f, 0.05f, 0.04f, 0.97f});
-            r.Text(48, top + 22, L"여우", {0.94f, 0.79f, 0.45f}, 1.1f);
+            r.Text(48,
+                   top + 22,
+                   m_VillageLines.empty() ? L"여우" : m_VillageLines[m_VillagePage].name,
+                   {0.94f, 0.79f, 0.45f},
+                   1.1f);
             static const wchar_t* dashLines[] = {
                 L"'그나저나 거점 바깥은 정말 넓네. 세상이 이렇게나 넓었다니...'",
                 L"'날이 저물기 전까지 지도에 표시된 곳까지 가려면 부지런히 달려야겠어.'"};
             static const wchar_t* combatLines[] = {
                 L"'이런, 야생 크리처야!'", L"'거점에서 가져온 도끼와 돌덩이로 공격해야겠어.'"};
-            const wchar_t* line = m_Lesson == 1          ? dashLines[m_LessonPage]
-                                  : m_Lesson == 2        ? combatLines[m_LessonPage]
-                                  : !m_QuestLine.empty() ? m_QuestLine.c_str()
-                                                         : lines[m_IntroPage];
-            auto rows = r.WrapText(line, m_Width - 136.0f, 0.95f);
+            const wchar_t* line = m_Lesson == 1             ? dashLines[m_LessonPage]
+                                  : m_Lesson == 2           ? combatLines[m_LessonPage]
+                                  : !m_QuestLine.empty()    ? m_QuestLine.c_str()
+                                  : !m_VillageLines.empty() ? L""
+                                                            : lines[m_IntroPage];
+            std::wstring spoken =
+                m_VillageLines.empty()
+                    ? std::wstring(line)
+                    : L"\"" + std::wstring(m_VillageLines[m_VillagePage].text) + L"\"";
+            auto rows = r.WrapText(spoken, m_Width - 136.0f, 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
                 r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
         }
@@ -1702,3 +1812,71 @@ private:
         r.Flush();
     }
 };
+
+inline void Wilderness::VillageDialogue(int kind)
+{
+    m_VillagePage = 0;
+    m_VillageFinish = kind;
+    moving = m_Running = false;
+    switch (kind)
+    {
+    case 1:
+        m_VillageLines = {
+            {L"주민", L"어떡하지..."},
+            {L"여우", L"왜 그러시나요?"},
+            {L"주민",
+             L"마을에 음식이 다 떨어져서 숲으로 재료를 구하러 가야 하는데, 크리처가 너무 많아서 갈 "
+             L"수가 없어요..."},
+            {L"여우", L"그렇군요..."},
+            {L"주민", L"통나무 껍질이라도 벗겨 먹어야 하나..."},
+            {L"여우",
+             L"혹시 제가 이 주변의 크리처를 없애면 그 통나무를 주실 수 있나요? 제가 통나무가 "
+             L"필요해서..."},
+            {L"주민",
+             L"아... 좋아요! 이 근처의 크리처를 10마리 정도만 없애주시면 이 통나무를 드릴게요."}};
+        break;
+    case 2:
+        m_VillageLines = {
+            {L"주민", L"대체 어딜 간 거야..."},
+            {L"여우", L"무슨 일이신가요?"},
+            {L"주민", L"그게... 우리 손주가 마을 바깥으로 몰래 놀러 나간 모양이라..."},
+            {L"주민", L"아..."},
+            {L"주민",
+             L"저번에도 마을 근처의 폐허에서 로프로 위험하게 놀다가 들켜서 엄청 혼났으면서..."},
+            {L"여우", L"저, 제가 손주분을 찾아올까요?"},
+            {L"주민", L"그래주면 정말 고맙지! 우리 손주는 '레오'라고 하네, 부탁 좀 하겠네..."}};
+        break;
+    case 3:
+        m_VillageLines = {
+            {L"여우", L"네가 물버들 마을에 사는 '레오' 맞니?"},
+            {L"레오", L"네... 그런데 누구세요?"},
+            {L"여우", L"너희 할아버지가 널 찾아달라고 하셨어, 네가 걱정된다셔."},
+            {L"레오", L"그게, 저도 금방 돌아가려고 했는데... 주변의 크리처들 때문에..."},
+            {L"여우", L"그랬구나. 걱정하지 마, 내가 데려다줄게."}};
+        break;
+    case 4:
+        m_VillageLines = {
+            {L"여우", L"다 됐어요. 이제 마을 주변을 안전하게 돌아다닐 수 있을 거예요."},
+            {L"주민", L"감사합니다! 이건 답례예요."}};
+        break;
+    case 5:
+        m_VillageLines = {{L"주민", L"레오!"},
+                          {L"레오", L"할아버지..."},
+                          {L"주민", L"위험하게 뭐 하는 짓이냐! 큰일이라도 난 줄 알고 걱정했잖아!"},
+                          {L"레오", L"죄송해요..."},
+                          {L"주민", L"정말 감사합니다, 어떻게 보답을 해야 할지..."},
+                          {L"여우", L"아, 괜찮습니다. 뭔가를 바라고 한 일이 아닌걸요."},
+                          {L"주민", L"그래도..."},
+                          {L"여우",
+                           L"아, 그러면 마을에 있던 로프를 주실 수 있을까요? 아까 지나가다 본 "
+                           L"건데, 제가 로프가 필요해서요."},
+                          {L"주민", L"그럼요! 당연히 드려야죠."}};
+        break;
+    case 6:
+        m_VillageLines = {{L"주민", L"마을 주변의 크리처를 10마리 없애주시면 통나무를 드릴게요."}};
+        break;
+    case 7:
+        m_VillageLines = {{L"주민", L"레오를 데리고 돌아와 주게. 부탁하네..."}};
+        break;
+    }
+}

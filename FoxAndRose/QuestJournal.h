@@ -35,27 +35,46 @@ public:
 
     bool Accepted(int id) const
     {
-        return id == 0 && (SharedWorldMap().trailQuest || SharedWorldMap().bridgeQuest);
+        return id == 1   ? SharedWorldMap().forestQuest > 0
+               : id == 2 ? SharedWorldMap().rescueQuest > 0
+                         : id == 0 && (SharedWorldMap().trailQuest || SharedWorldMap().bridgeQuest);
     }
 
     bool Done(int id) const
     {
-        return id == 0 && SharedWorldMap().bridgeRepaired;
+        return id == 1   ? SharedWorldMap().forestQuest == 2
+               : id == 2 ? SharedWorldMap().rescueQuest == 3
+                         : id == 0 && SharedWorldMap().bridgeRepaired;
     }
 
     void Refresh()
     {
-        tracked = 0;
-        scroll = 0;
+        if (!Accepted(tracked) || Done(tracked))
+            for (int id = 0; id < 3; ++id)
+                if (Accepted(id) && !Done(id))
+                {
+                    tracked = id;
+                    break;
+                }
+        scroll = (std::max)(0, (std::min)(scroll, int(Others().size()) - 3));
     }
 
-    const wchar_t* Title(int) const
+    const wchar_t* Title(int id) const
     {
+        if (id == 1)
+            return L"솔그늘 마을 주변의 크리처 사냥하기";
+        if (id == 2)
+            return L"물버들 마을 근처에서 어린아이 찾기";
         return SharedWorldMap().bridgeQuest ? L"다리 수리하기" : L"지도의 길을 따라가기";
     }
 
-    const wchar_t* Description(int) const
+    const wchar_t* Description(int id) const
     {
+        if (id == 1)
+            return L"음식을 구하러 나갈 수 있도록 솔그늘 마을 주변의 크리처를 사냥하고 청년에게 "
+                   L"돌아가자.";
+        if (id == 2)
+            return L"마을 근처 폐허에서 레오를 찾아 할아버지에게 안전하게 데려가자.";
         if (!SharedWorldMap().bridgeQuest)
         {
             return L"거점을 나왔다. 지도에 그려진 길을 따라가 보자.";
@@ -67,6 +86,14 @@ public:
     std::wstring Condition(int id) const
     {
         const auto& map = SharedWorldMap();
+        if (id == 1)
+            return Done(id)                ? L"완료"
+                   : map.forestKills >= 10 ? L"솔그늘 마을 청년에게 돌아가기"
+                                           : L"크리처 " + std::to_wstring(map.forestKills) + L"/10";
+        if (id == 2)
+            return Done(id)               ? L"완료"
+                   : map.rescueQuest == 2 ? L"레오를 데리고 할아버지에게 돌아가기"
+                                          : L"폐허에서 레오를 찾아 말 걸기";
         if (!map.bridgeQuest)
         {
             return L"지도에 표시된 길을 따라 이동하기";
@@ -86,7 +113,7 @@ public:
     std::vector<int> Others() const
     {
         std::vector<int> result;
-        for (int id = 0; id < 1; ++id)
+        for (int id = 0; id < 3; ++id)
         {
             if (Accepted(id) && id != tracked && !Done(id))
             {
