@@ -51,6 +51,7 @@ public:
         int residentModel = 0;
         bool walking = false;
         bool questGiver = false;
+        bool leo = false;
         int facing = 4;
         bool bear = false;
         Vec2 wanderTarget;
@@ -148,7 +149,8 @@ public:
     {
         if (!Journey().attackUnlocked || stats.hp <= 0 || m_AttackTimer > 0)
             return false;
-        if ((ranged && (!Journey().stoneEquipped || ammo <= 0)) || (!ranged && !Journey().axeEquipped))
+        if ((ranged && (!Journey().stoneEquipped || ammo <= 0)) ||
+            (!ranged && !Journey().axeEquipped))
         {
             Notify(L"무기가 장착되어 있지 않습니다");
             return false;
@@ -351,6 +353,26 @@ public:
             if (u->kind == Kind::Resident)
             {
                 u->walking = false;
+                if (u->leo)
+                {
+                    if (SharedWorldMap().rescueQuest == 2)
+                    {
+                        Vec2 before = u->LocalPosition();
+                        Vec2 goal = SharedWorldMap().ClearLine(before, player, CharacterRadius(*u))
+                                        ? player
+                                        : PathGoal(before);
+                        Vec2 d = Direction(before, goal);
+                        float distance = WorldMap::Distance(before, player);
+                        float step = (std::min)((std::max)(0.0f, distance - 1.1f), dt * 4.1f);
+                        MoveCharacter(u->LocalPosition(), {d.x * step, d.y * step}, u, player);
+                        Vec2 moved{u->LocalPosition().x - before.x,
+                                   u->LocalPosition().y - before.y};
+                        u->walking = WorldMap::Distance({}, moved) > 0.001f;
+                        u->facing = CreatureFacingFromMovement(moved, u->facing);
+                        u->phase += WorldMap::Distance({}, moved) * 12;
+                    }
+                    continue;
+                }
                 if (!u->questGiver && WorldMap::Distance(player, u->home) < 45)
                 {
                     Vec2 before = u->LocalPosition();
@@ -602,6 +624,30 @@ public:
                         trail ? 0.11f : 1.0f);
     }
 
+    void EnsureForestTargets()
+    {
+        const auto& map = SharedWorldMap();
+        int alive = 0;
+        for (auto* u : units)
+            if (u->active && u->kind == Kind::Enemy &&
+                WorldMap::Distance(u->LocalPosition(), map.villages[0].center) <= 45)
+                ++alive;
+        for (int y = 26; y < 99 && alive < 10; y += 3)
+            for (int x = 32; x < 109 && alive < 10; x += 3)
+            {
+                Vec2 p{float(x), float(y)};
+                float d = WorldMap::Distance(p, map.villages[0].center);
+                bool clear = d > 21 && d < 40 && map.Walkable(p, 0.8f);
+                for (auto* u : units)
+                    if (u->active && WorldMap::Distance(p, u->LocalPosition()) < 2)
+                        clear = false;
+                if (clear)
+                {
+                    Add(Kind::Enemy, p).bear = (++alive % 2) != 0;
+                }
+            }
+    }
+
 private:
 #ifdef FAR_ACTOR_SCENE
     SceneGraph* m_Scene = nullptr;
@@ -663,10 +709,28 @@ private:
                                            : (n == 0  ? 0
                                               : n < 4 ? 2 + n % 2
                                                       : 4);
-                npc.questGiver = n == 0;
+                npc.questGiver = n == (i == 0 ? 0 : 1);
+                if (i == 1 && n == 4)
+                {
+                    npc.leo = true;
+                    npc.LocalPosition() = map.ruinReward;
+                    npc.home = map.ruinReward;
+                }
                 npc.village = i;
             }
         }
+        int questEnemies = 0;
+        for (int y = 26; y < 99 && questEnemies < 14; y += 5)
+            for (int x = 32; x < 109 && questEnemies < 14; x += 5)
+            {
+                Vec2 p{float(x), float(y)};
+                float d = WorldMap::Distance(p, map.villages[0].center);
+                if (d > 21 && d < 40 && map.Walkable(p, 0.8f) && !InChapter1Refuge(p, 1))
+                {
+                    Unit& enemy = Add(Kind::Enemy, p);
+                    enemy.bear = (++questEnemies % 2) != 0;
+                }
+            }
         for (int region : {0, 2, 5})
         {
             Vec2 p = map.regions[region];
@@ -733,6 +797,10 @@ private:
         }
         if (!u.hp)
         {
+            auto& map = SharedWorldMap();
+            if (map.forestQuest == 1 && map.forestKills < 10 &&
+                WorldMap::Distance(u.LocalPosition(), map.villages[0].center) <= 45)
+                ++map.forestKills;
             Gain(40);
             // Reuse the defeated unit itself: no dropped loot is lost to a fixed pool limit.
             u.kind = Kind::Loot;

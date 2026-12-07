@@ -58,7 +58,7 @@ inline const std::array<int, 30>& InventorySlots(const InventoryStatus& status)
     {
         if (!carried(id) || std::find(slots.begin(), slots.end(), id) != slots.end())
             continue;
-        const bool story = id == 3 || id == 4;
+        const bool story = id == 3 || id == 4 || id == 6 || id == 7;
         for (int slot = story ? 20 : 0; slot < (story ? 30 : 20); ++slot)
             if (slots[slot] < 0)
             {
@@ -148,7 +148,8 @@ inline bool ReleaseInventoryItem(
             slots[source] = -1;
         return true;
     }
-    if (target >= 0 && target < 30 && ((item == 3 || item == 4) == (target >= 20)) &&
+    if (target >= 0 && target < 30 &&
+        ((item == 3 || item == 4 || item == 6 || item == 7) == (target >= 20)) &&
         (source >= 0 || slots[target] < 0))
     {
         if (source >= 0)
@@ -160,7 +161,7 @@ inline bool ReleaseInventoryItem(
         if (source == -3)
             Journey().stoneEquipped = false;
         slots[target] = item;
-        if (target == source && (item == 3 || item == 4))
+        if (target == source && (item == 3 || item == 4 || item == 6 || item == 7))
             view.selectedItem = item;
         return true;
     }
@@ -567,7 +568,9 @@ inline void DrawInventoryPanel(Renderer& r,
             x + 22,
             y + 60,
             panelWidth - 44,
-            view.selectedItem == 3
+            view.selectedItem == 6   ? L"다리 수리에 사용할 통나무다."
+            : view.selectedItem == 7 ? L"다리 수리에 사용할 로프다."
+            : view.selectedItem == 3
                 ? L"근처 식료품점에서 가져온 식료품이다. 보존식이라 오래 보관할 수 있을 것 같다."
                 : L"뒷골목 상자 더미에서 발견한 생필품이다. 다행히 깨끗하다.");
     }
