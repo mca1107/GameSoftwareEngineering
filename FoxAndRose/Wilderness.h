@@ -401,6 +401,10 @@ public:
                     m_QuestLine = L"'다리가 끊어져서 건너갈 수 없네. 재료를 구해서 다리를 고쳐야 "
                                   L"할 것 같아.'";
                 }
+                else if (!map.bridgeBossDefeated)
+                {
+                    m_QuestLine = L"'다리를 고치려면 먼저 저 크리처를 쓰러뜨려야 해.'";
+                }
                 else if (map.RepairBridge())
                 {
                     m_QuestLine = L"'다 고쳤어. 이제 강을 건널 수 있겠네.'";
@@ -552,8 +556,8 @@ public:
                 return;
             }
             m_Combat.Update(dt, position, time);
-            if (SharedWorldMap().bridgeRepaired &&
-                WorldMap::Distance(position, SharedWorldMap().regions[1]) < 3.0f)
+            if (SharedWorldMap().bridgeRepaired && position.x >= 175 && position.y >= 117 &&
+                position.y <= 124)
             {
                 m_Arrived = true;
                 moving = m_Running = false;
@@ -858,7 +862,14 @@ private:
         }
         else if (map.bridgeRepaired)
         {
-            targets.push_back({map.regions[1], GoalIcon::Depart});
+            targets.push_back({{175.5f, 120}, GoalIcon::Depart});
+        }
+        else if (journal.tracked == 0 && map.bridgeQuest && !map.bridgeBossDefeated &&
+                 map.timber >= 3 && map.rope >= 2)
+        {
+            for (const auto* u : m_Combat.units)
+                if (u->bridgeBoss && u->kind == FieldCombat::Kind::Enemy)
+                    targets.push_back({u->LocalPosition(), GoalIcon::Depart});
         }
         else if (journal.tracked == 0 && map.timber >= 3 && map.rope >= 2)
         {
@@ -1669,7 +1680,7 @@ private:
                    true);
             r.Text(m_Width * 0.5f,
                    m_Height * 0.55f,
-                   L"챕터 2에 도착했습니다. 이번 이야기는 여기까지입니다.",
+                   L"다리를 건넜습니다. 이번 이야기는 여기까지입니다.",
                    Color(),
                    0.85f,
                    true);

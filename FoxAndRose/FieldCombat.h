@@ -54,6 +54,7 @@ public:
         bool leo = false;
         int facing = 4;
         bool bear = false;
+        bool bridgeBoss = false;
         Vec2 wanderTarget;
         float wanderTimer = 0;
         unsigned wanderStep = 0;
@@ -109,7 +110,7 @@ public:
 
     static float CreatureScale(const Unit& unit)
     {
-        return unit.bear ? 0.75f : 1.0f;
+        return unit.bridgeBoss ? 1.6f : unit.bear ? 0.75f : 1.0f;
     }
 
     static float CharacterRadius(const Unit& unit)
@@ -119,7 +120,10 @@ public:
         {
             return 0.185f;
         }
-        return unit.kind == Kind::Enemy ? (unit.bear ? 0.75f : 0.52f) : 0.37f;
+        return unit.kind == Kind::Enemy ? (unit.bridgeBoss ? 0.83f
+                                           : unit.bear     ? 0.75f
+                                                           : 0.52f)
+                                        : 0.37f;
     }
 
     static bool InChapter1Refuge(Vec2 p, float radius = 0)
@@ -460,7 +464,10 @@ public:
                     u->cooldown <= 0 && invulnerable <= 0 &&
                     map.ClearLine(u->LocalPosition(), player))
                 {
-                    stats.hp = (std::max)(0, stats.hp - (std::max)(1, 12 - stats.defense));
+                    stats.hp =
+                        (std::max)(0,
+                                   stats.hp -
+                                       (std::max)(1, (u->bridgeBoss ? 22 : 12) - stats.defense));
                     u->cooldown = 1.2f;
                     invulnerable = 1.2f;
                     knockbackTime = 0.24f;
@@ -529,7 +536,7 @@ public:
                           18 * scale,
                           12 * scale,
                           {1, 0.65f, 0.3f, u.flash * 2});
-            if (u.hp < 45)
+            if (u.bridgeBoss || u.hp < 45)
             {
                 r.Rect(screen.x - 18 * healthBarScale,
                        top - 10 * healthBarScale,
@@ -538,7 +545,7 @@ public:
                        {0.1f, 0.08f, 0.06f});
                 r.Rect(screen.x - 18 * healthBarScale,
                        top - 10 * healthBarScale,
-                       36 * healthBarScale * u.hp / 45,
+                       36 * healthBarScale * u.hp / (u.bridgeBoss ? 360 : 45),
                        4 * healthBarScale,
                        {0.8f, 0.2f, 0.1f});
             }
@@ -719,6 +726,10 @@ private:
                 npc.village = i;
             }
         }
+        Unit& boss = Add(Kind::Enemy, {158, 120});
+        boss.bridgeBoss = true;
+        boss.hp = 360;
+        boss.active = !map.bridgeBossDefeated;
         int questEnemies = 0;
         for (int y = 26; y < 99 && questEnemies < 14; y += 5)
             for (int x = 32; x < 109 && questEnemies < 14; x += 5)
@@ -798,6 +809,8 @@ private:
         if (!u.hp)
         {
             auto& map = SharedWorldMap();
+            if (u.bridgeBoss)
+                map.bridgeBossDefeated = true;
             if (map.forestQuest == 1 && map.forestKills < 10 &&
                 WorldMap::Distance(u.LocalPosition(), map.villages[0].center) <= 45)
                 ++map.forestKills;
