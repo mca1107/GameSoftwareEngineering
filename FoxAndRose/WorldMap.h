@@ -99,6 +99,7 @@ struct WorldMap
     std::array<Vec2, 2> logs{};
     std::array<bool, 5> rewards{};
     bool trailQuest = false, bridgeQuest = false, bridgeRepaired = false;
+    bool bridgeBossDefeated = false;
     int timber = 0, rope = 0;
     int forestQuest = 0, rescueQuest = 0, forestKills = 0;
     bool leoSeen = false;
@@ -130,7 +131,7 @@ struct WorldMap
 
     bool RepairBridge()
     {
-        if (!bridgeQuest || bridgeRepaired || timber < 3 || rope < 2)
+        if (!bridgeQuest || bridgeRepaired || !bridgeBossDefeated || timber < 3 || rope < 2)
         {
             return false;
         }
@@ -374,6 +375,7 @@ struct WorldMap
     {
         seed = 20261202;
         trailQuest = bridgeQuest = bridgeRepaired = false;
+        bridgeBossDefeated = false;
         timber = rope = 0;
         rewards.fill(false);
         tiles.fill(WorldTerrain::Meadow);

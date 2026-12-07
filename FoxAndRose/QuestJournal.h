@@ -104,7 +104,8 @@ public:
         }
         if (map.timber >= 3 && map.rope >= 2)
         {
-            return L"다리로 이동해 수리하기";
+            return map.bridgeBossDefeated ? L"다리로 이동해 수리하기"
+                                          : L"다리 앞의 보스 크리처 처치하기";
         }
         return L"통나무 " + std::to_wstring(map.timber) + L"/3 · 로프 " +
                std::to_wstring(map.rope) + L"/2";
