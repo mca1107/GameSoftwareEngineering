@@ -1,0 +1,24 @@
+# Visual Studio local state
+/.vs/
+*.vcxproj.user
+
+# Agent scratch work and Python caches
+/work/
+__pycache__/
+*.py[cod]
+
+# Build output. Runtime DLLs below remain tracked because the project copies them.
+/FoxAndRose/x64/
+/FoxAndRose/Debug/
+/FoxAndRose/Release/
+/x64/*/*
+!/x64/Debug/freeglut.dll
+!/x64/Debug/glew32.dll
+!/x64/Release/freeglut.dll
+!/x64/Release/glew32.dll
+/Debug/*
+!/Debug/freeglut.dll
+!/Debug/glew32.dll
+/Release/*
+!/Release/freeglut.dll
+!/Release/glew32.dll
