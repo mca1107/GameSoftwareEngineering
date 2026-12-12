@@ -1,0 +1,129 @@
+{
+  "fps": 30,
+  "coordinate_system": "Blender Z up, -Y forward; glTF standard axis conversion",
+  "boss": {
+    "locomotion": {
+      "clips": [
+        "Idle",
+        "Walk",
+        "Run"
+      ],
+      "loop": true,
+      "in_place": true,
+      "blend_seconds": 0.18,
+      "walk_run_phase_sync": true,
+      "speed_thresholds": "Set using actual game movement speeds; blend normalized walk/run cycle phases."
+    },
+    "attacks": {
+      "Attack_Slash_L": {
+        "loop": false,
+        "frames": [
+          1,
+          37
+        ],
+        "windup": [
+          1,
+          16
+        ],
+        "suggested_hit_window": [
+          17,
+          23
+        ],
+        "recovery": [
+          24,
+          37
+        ],
+        "entry_blend_seconds": 0.1,
+        "exit_blend_seconds": 0.16
+      },
+      "Attack_Slash_R": {
+        "loop": false,
+        "frames": [
+          1,
+          37
+        ],
+        "windup": [
+          1,
+          16
+        ],
+        "suggested_hit_window": [
+          17,
+          23
+        ],
+        "recovery": [
+          24,
+          37
+        ],
+        "entry_blend_seconds": 0.1,
+        "exit_blend_seconds": 0.16
+      },
+      "Attack_Rear_Slam": {
+        "loop": false,
+        "frames": [
+          1,
+          76
+        ],
+        "rear_up": [
+          1,
+          25
+        ],
+        "hold": [
+          26,
+          36
+        ],
+        "downstroke": [
+          37,
+          49
+        ],
+        "suggested_hit_window": [
+          47,
+          51
+        ],
+        "recovery": [
+          50,
+          76
+        ],
+        "entry_blend_seconds": 0.12,
+        "exit_blend_seconds": 0.2
+      }
+    },
+    "turns": {
+      "clips": [
+        "Turn_Left",
+        "Turn_Right"
+      ],
+      "loop": false,
+      "rotation_degrees": 90,
+      "note": "Root rotates within clip. Do not also apply the same rotation twice in the game."
+    },
+    "reactions": {
+      "Hit": {
+        "loop": false,
+        "blend_seconds": 0.06
+      },
+      "Death": {
+        "loop": false,
+        "hold_last_frame": true
+      }
+    },
+    "eyes": {
+      "normal": "orange",
+      "chasing": "red material override in game"
+    }
+  },
+  "injured": {
+    "open_file": "Chapter1_Injured_Quadruped.glb",
+    "open_clip": "Injured_Breathing",
+    "loop": true,
+    "fps": 30,
+    "frames": [
+      1,
+      91
+    ],
+    "closed_file": "Chapter1_Injured_Quadruped_Closed.glb",
+    "closed_animations": [],
+    "death_transition": "Replace open model with closed model at identical transform; do not play old breathing or dead clip on closed model.",
+    "pose": "Same juvenile side-lying pose and lowered legs in both versions."
+  },
+  "integration_note": "Timing windows are art-side suggestions. Damage, collision, AI, bridge events and material switching are not implemented by these resources."
+}

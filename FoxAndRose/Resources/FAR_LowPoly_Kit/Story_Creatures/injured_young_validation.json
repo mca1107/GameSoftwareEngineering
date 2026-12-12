@@ -1,0 +1,20 @@
+{
+  "Chapter1_Injured_Quadruped": {
+    "animations": [
+      "Injured_Breathing"
+    ],
+    "motion_difference": 0.01680156675289078,
+    "drooping_eyelids": 2,
+    "orange_eyes": 2,
+    "body_and_head_reduction": 0.8,
+    "checked": true
+  },
+  "Chapter1_Injured_Quadruped_Closed": {
+    "animations": [],
+    "motion_difference": 0.0,
+    "drooping_eyelids": 2,
+    "orange_eyes": 0,
+    "body_and_head_reduction": 0.8,
+    "checked": true
+  }
+}
