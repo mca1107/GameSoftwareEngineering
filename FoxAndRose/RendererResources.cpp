@@ -71,6 +71,7 @@ void Renderer::LoadResourceMeshes()
     load(L"architecture.far");
     load(L"chapter1.far");
     load(L"wilderness_exit.far");
+    load(L"story_creatures.far");
     std::cout << "Resources: loaded " << m_ResourceMeshes.size() << " mesh frames.\n";
 }
 

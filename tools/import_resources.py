@@ -102,7 +102,7 @@ class Glb:
                 idx = self.accessor(primitive['indices']).flatten().astype(int)
                 triangles = points[idx,:3].reshape(-1,3,3)
                 color = self.doc['materials'][primitive['material']].get('pbrMetallicRoughness',{}).get('baseColorFactor',[1,1,1,1])
-                if alert and n.get('name','').startswith('Eye_'):
+                if alert and n.get('name','').startswith(('Eye_', 'Amber eye')):
                     color = EYE_STATES['chasing_player']['base_color']
                 # Convert glTF Y-up to the game's XY ground / Z-up coordinates.
                 triangles = triangles[:,:,[0,2,1]]
