@@ -8,8 +8,8 @@ import numpy as np
 from PIL import Image
 
 
-def geometry(glb, select=lambda name: True):
-    mesh = glb.geometry(select=select)
+def geometry(glb, select=lambda name: True, **pose):
+    mesh = glb.geometry(select=select, **pose)
     cursor = 0
     result = []
     images = {}

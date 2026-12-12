@@ -1,0 +1,121 @@
+{
+  "Bridge_Boss_Tiger": {
+    "triangles": 16208,
+    "mesh_parts": 47,
+    "bones": 22,
+    "animations": [
+      "Attack_Rear_Slam",
+      "Attack_Slash_L",
+      "Attack_Slash_R",
+      "Death",
+      "Hit",
+      "Idle",
+      "Run",
+      "Turn_Left",
+      "Turn_Right",
+      "Walk"
+    ],
+    "unweighted_vertices": 0,
+    "finite_pose_samples": {
+      "Attack_Rear_Slam": [
+        {
+          "frame": 0,
+          "min_z": -0.010000020265579224,
+          "max_z": 2.2139997482299805
+        },
+        {
+          "frame": 30,
+          "min_z": -0.01000000536441803,
+          "max_z": 4.0570292472839355
+        },
+        {
+          "frame": 60,
+          "min_z": -0.010000020265579224,
+          "max_z": 2.2139997482299805
+        }
+      ],
+      "Attack_Slash_L": [
+        {
+          "frame": 0,
+          "min_z": -0.010000020265579224,
+          "max_z": 2.2139997482299805
+        },
+        {
+          "frame": 15,
+          "min_z": -0.010000021196901798,
+          "max_z": 2.2139997482299805
+        },
+        {
+          "frame": 29,
+          "min_z": -0.01105219591408968,
+          "max_z": 2.2139997482299805
+        }
+      ],
+      "Attack_Slash_R": [
+        {
+          "frame": 0,
+          "min_z": -0.010000020265579224,
+          "max_z": 2.2139997482299805
+        },
+        {
+          "frame": 15,
+          "min_z": -0.010000021196901798,
+          "max_z": 2.2139997482299805
+        },
+        {
+          "frame": 29,
+          "min_z": -0.011052194982767105,
+          "max_z": 2.2139997482299805
+        }
+      ]
+    },
+    "reimport_ok": true
+  },
+  "Chapter1_Injured_Quadruped": {
+    "triangles": 13268,
+    "mesh_parts": 33,
+    "bones": 15,
+    "animations": [
+      "Injured_Breathing",
+      "Injured_Dead"
+    ],
+    "unweighted_vertices": 0,
+    "finite_pose_samples": {
+      "Injured_Breathing": [
+        {
+          "frame": 0,
+          "min_z": 0.015000008046627045,
+          "max_z": 1.3357726335525513
+        },
+        {
+          "frame": 36,
+          "min_z": 0.014585398137569427,
+          "max_z": 1.3361871242523193
+        },
+        {
+          "frame": 72,
+          "min_z": 0.015414617955684662,
+          "max_z": 1.3353580236434937
+        }
+      ],
+      "Injured_Dead": [
+        {
+          "frame": 0,
+          "min_z": 0.015000008046627045,
+          "max_z": 1.3357726335525513
+        },
+        {
+          "frame": 1,
+          "min_z": 0.015000008046627045,
+          "max_z": 1.3357726335525513
+        },
+        {
+          "frame": 1,
+          "min_z": 0.015000008046627045,
+          "max_z": 1.3357726335525513
+        }
+      ]
+    },
+    "reimport_ok": true
+  }
+}

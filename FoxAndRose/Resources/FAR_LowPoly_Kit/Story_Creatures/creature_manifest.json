@@ -1,0 +1,91 @@
+{
+  "boss": {
+    "file": "Bridge_Boss_Tiger.glb",
+    "clips": [
+      {
+        "name": "Idle",
+        "frames": [
+          1,
+          61
+        ]
+      },
+      {
+        "name": "Walk",
+        "frames": [
+          1,
+          41
+        ]
+      },
+      {
+        "name": "Run",
+        "frames": [
+          1,
+          25
+        ]
+      },
+      {
+        "name": "Attack_Slash_L",
+        "frames": [
+          1,
+          37
+        ]
+      },
+      {
+        "name": "Attack_Slash_R",
+        "frames": [
+          1,
+          37
+        ]
+      },
+      {
+        "name": "Attack_Rear_Slam",
+        "frames": [
+          1,
+          76
+        ]
+      },
+      {
+        "name": "Hit",
+        "frames": [
+          1,
+          19
+        ]
+      },
+      {
+        "name": "Turn_Left",
+        "frames": [
+          1,
+          31
+        ]
+      },
+      {
+        "name": "Turn_Right",
+        "frames": [
+          1,
+          31
+        ]
+      },
+      {
+        "name": "Death",
+        "frames": [
+          1,
+          46
+        ]
+      }
+    ]
+  },
+  "injured": {
+    "file": "Chapter1_Injured_Quadruped.glb",
+    "clips": [
+      "Injured_Breathing"
+    ],
+    "closed_file": "Chapter1_Injured_Quadruped_Closed.glb",
+    "closed_clips": [],
+    "juvenile_scale": 0.78,
+    "relative_head_scale": 1.13,
+    "torso_head_revision_scale": 0.8,
+    "eyelids": "Drooping fur upper lids shared by both variants; closed has no orange eyes and no black seams."
+  },
+  "fps": 30,
+  "axes": "Blender Z up, -Y forward"
+}

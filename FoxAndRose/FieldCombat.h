@@ -55,6 +55,8 @@ public:
         int facing = 4;
         bool bear = false;
         bool bridgeBoss = false;
+        float bossIdleTime = 0;
+        int bossAttack = 0;
         Vec2 wanderTarget;
         float wanderTimer = 0;
         unsigned wanderStep = 0;
@@ -458,7 +460,13 @@ public:
                     }
                     u->facing = CreatureFacingFromMovement(direction, u->facing);
                 }
-                u->phase += WorldMap::Distance(before, u->LocalPosition()) * 7;
+                const float distanceMoved = WorldMap::Distance(before, u->LocalPosition());
+                u->phase += distanceMoved * 7;
+                if (u->bridgeBoss)
+                {
+                    u->walking = distanceMoved > 0.0001f;
+                    u->bossIdleTime += dt;
+                }
                 if (aggressive &&
                     WorldMap::Distance(player, u->LocalPosition()) < 0.50f + CharacterRadius(*u) &&
                     u->cooldown <= 0 && invulnerable <= 0 &&
@@ -469,6 +477,8 @@ public:
                                    stats.hp -
                                        (std::max)(1, (u->bridgeBoss ? 22 : 12) - stats.defense));
                     u->cooldown = 1.2f;
+                    if (u->bridgeBoss)
+                        u->bossAttack = (u->bossAttack + 1) % 3;
                     invulnerable = 1.2f;
                     knockbackTime = 0.24f;
                     Vec2 away = Direction(u->LocalPosition(), player);
@@ -529,8 +539,31 @@ public:
             bool alert = IsChasing(u, player);
             r.Ellipse(screen, 16 * scale, 7 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
             float top = screen.y;
-            r.AggressiveCreature(
-                screen, scale, u.upright, u.phase, u.facing == 1, alert, u.facing, u.bear, &top);
+            bool drawn = false;
+            if (u.bridgeBoss)
+            {
+                const char* clip = u.walking ? (alert ? "Run" : "Walk") : "Idle";
+                int frame = static_cast<int>(u.walking ? u.phase * 1.2732395f : u.bossIdleTime * 4) % 8;
+                if (u.stagger > 0)
+                {
+                    clip = "Hit";
+                    frame = static_cast<int>((0.2f - u.stagger) * 40);
+                }
+                else if (u.cooldown > 0.6f)
+                {
+                    // Damage is immediate. Start at contact and play the recovery.
+                    const char* attacks[] = {"Attack_Rear_Slam", "Attack_Slash_L", "Attack_Slash_R"};
+                    clip = attacks[u.bossAttack];
+                    const int contact = u.bossAttack == 0 ? 5 : 4;
+                    frame = contact + static_cast<int>((1.2f - u.cooldown) * (8 - contact) / 0.6f);
+                }
+                const float size = 70 * scale;
+                drawn = r.ResourceMesh(std::string("Tiger/") + clip + "/" + std::to_string((std::min)(7, frame)),
+                                       screen, size, size, size, u.facing, 0, Color(), &top);
+            }
+            if (!drawn)
+                r.AggressiveCreature(
+                    screen, scale, u.upright, u.phase, u.facing == 1, alert, u.facing, u.bear, &top);
             if (u.flash > 0)
                 r.Ellipse({screen.x, screen.y - 15 * scale},
                           18 * scale,
