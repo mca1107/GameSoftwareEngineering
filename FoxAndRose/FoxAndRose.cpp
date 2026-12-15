@@ -600,7 +600,7 @@ void PublishMonitoring()
                                 : progress.availableQuests;
         list.push_back(MonitoringUtf8(title));
     };
-    addQuest(L"지도의 길을 따라가기", map.trailQuest, map.bridgeQuest);
+    addQuest(L"지도의 길을 따라가기", map.trailQuest, map.trailFinished || (map.bridgeQuest && !map.bridgeRepaired));
     addQuest(L"다리 수리하기", map.bridgeQuest, map.bridgeRepaired);
     QuestJournal journal;
     for (int id : {1, 2})
