@@ -144,7 +144,7 @@ public:
     {
         Refresh();
         Layout l(width, height);
-        if (x < l.right || x > l.x + l.w - 24 || y < l.listY || y > l.y + l.h - 38)
+        if (l.card <= 0 || x < l.right || x > l.x + l.w - 24 || y < l.listY || y > l.y + l.h - 38)
         {
             return;
         }

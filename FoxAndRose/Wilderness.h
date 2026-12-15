@@ -442,6 +442,7 @@ public:
         m_TalkingMerchant = m_Combat.NearbyMerchant(position);
         if (m_TalkingMerchant)
         {
+            moving = m_Running = false;
             m_MerchantDialogue = MerchantDialogue::Offer;
             return true;
         }
@@ -450,7 +451,7 @@ public:
 
     void Heal()
     {
-        if (!region && !DialogueActive())
+        if (!region && CanAct())
         {
             const int before = m_Combat.medicine;
             m_Combat.Heal(m_HealingLesson && !m_HealingDone);
@@ -550,6 +551,9 @@ public:
             }
         }
         stamina.Update(dt, m_Running);
+        // Do not start a second dialogue on the frame Leo is discovered.
+        if (DialogueActive())
+            return;
         journal.Refresh();
         if (!region)
         {
@@ -570,8 +574,6 @@ public:
                 StartLesson(2);
                 return;
             }
-            if (DialogueActive())
-                return;
             if (Journey().attackUnlocked && m_MeleeUsed && m_RangedUsed && !m_HealingLesson &&
                 m_Combat.tutorialEnemy && m_Combat.tutorialEnemy->hp <= 0)
             {
@@ -584,11 +586,17 @@ public:
                 return;
             }
             const auto& questMap = SharedWorldMap();
-            if (questMap.timber >= 3 && questMap.rope >= 2 && !m_MaterialsAnnounced)
+            if (questMap.bridgeQuest && questMap.timber >= 3 && questMap.rope >= 2 &&
+                !m_MaterialsAnnounced)
             {
                 m_MaterialsAnnounced = true;
-                m_QuestLine = L"'드디어 다리를 수리할 재료를 다 모았어. 이제 다리로 돌아가자.'";
-                return;
+                journal.tracked = 0;
+                if (WorldMap::Distance(position, {163, 120}) > 2.5f)
+                {
+                    moving = m_Running = false;
+                    m_QuestLine = L"'드디어 다리를 수리할 재료를 다 모았어. 이제 다리로 돌아가자.'";
+                    return;
+                }
             }
             const Vec2 guardian = Project(m_Combat.arenaCenter);
             const bool inView =
@@ -602,6 +610,8 @@ public:
                 return;
             }
             m_Combat.Update(dt, position, time);
+            if (StoryStopped())
+                return;
             if (SharedWorldMap().bridgeRepaired && position.x >= 175 && position.y >= 117 &&
                 position.y <= 124)
             {
@@ -1747,13 +1757,16 @@ private:
             for (size_t i = 0; i < rows.size(); ++i)
                 r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
         }
-        if (!DialogueActive() && m_Combat.stats.hp > 0)
+        if (CanAct())
         {
             Vec2 guide = Project(position);
             guide.y -= 95 * m_Scale / 28;
-            if (m_HealingLesson && !m_HealingDone)
+            const bool needsGear = Journey().attackUnlocked &&
+                                   ((!m_MeleeUsed && !Journey().axeEquipped) ||
+                                    (m_MeleeUsed && !m_RangedUsed && !Journey().stoneEquipped));
+            if (needsGear || (m_HealingLesson && !m_HealingDone))
             {
-                if (Journey().medicineEquipped)
+                if (!needsGear && Journey().medicineEquipped)
                     DrawKeyIcon(r, guide, L"G");
                 else
                 {
@@ -1766,13 +1779,13 @@ private:
                 DrawKeyIcon(r, guide, L"Shift", 64);
                 guide.y -= 48;
             }
-            if (Journey().attackUnlocked)
+            if (Journey().attackUnlocked && !needsGear)
             {
                 if (!m_MeleeUsed)
                 {
-                    DrawMouseGuide(r, {guide.x - (m_RangedUsed ? 0.0f : 24.0f), guide.y});
+                    DrawMouseGuide(r, {guide.x - (m_RangedUsed || !Journey().stoneEquipped ? 0.0f : 24.0f), guide.y});
                 }
-                if (!m_RangedUsed)
+                if (!m_RangedUsed && Journey().stoneEquipped)
                 {
                     DrawMouseGuide(r, {guide.x + (m_MeleeUsed ? 0.0f : 24.0f), guide.y}, true);
                 }
