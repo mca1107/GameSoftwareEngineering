@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <GraphicsSource Include="Dependencies\glew\src\glew.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\context.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\init.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\input.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\monitor.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\platform.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\vulkan.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\window.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\egl_context.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\osmesa_context.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\null_init.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\null_monitor.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\null_window.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\null_joystick.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\win32_time.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\win32_thread.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\win32_module.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\win32_init.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\win32_joystick.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\win32_monitor.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\win32_window.c" />
+    <GraphicsSource Include="Dependencies\glfw\src\wgl_context.c" />
+    <!-- Use the same C runtime as the game. These C files don't use the game's C++ PCH. -->
+    <ClCompile Include="@(GraphicsSource)">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PreprocessorDefinitions>_GLFW_WIN32;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <CompileAs>CompileAsC</CompileAs>
+      <ObjectFileName>$(IntDir)vendor\%(Filename).obj</ObjectFileName>
+    </ClCompile>
+  </ItemGroup>
+</Project>

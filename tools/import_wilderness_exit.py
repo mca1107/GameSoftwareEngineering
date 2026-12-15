@@ -11,6 +11,7 @@ def main():
     nodes = glb.doc['nodes']
     parents = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}
     groups = defaultdict(list)
+    trees = []
     for i, node in enumerate(nodes):
         if 'mesh' not in node:
             continue
@@ -22,6 +23,9 @@ def main():
         mesh = geometry(glb, select=lambda candidate: candidate == name)
         architecture = root_name.startswith(('Town_Building', 'Boundary_'))
         floor = name.startswith(('Exit dirt road', 'Irregular soil margin'))
+        if name.startswith(('Tree branch', 'Pine foliage', 'Round tree crown')):
+            trees.append((name, mesh))
+            continue
         if architecture or floor:
             key = (root_name, architecture, floor)
         elif name.startswith(('Grass tuft', 'Broken concrete', 'Smashed barricade')):
@@ -30,6 +34,20 @@ def main():
         else:
             key = (name, False, False)
         groups[key].append(mesh)
+
+    # Sort each tree as a single object, anchored at its base rather than
+    # at the separate minimum XY corners of the narrow trunk and broad crown.
+    trunks = [m for n, m in trees if n.startswith('Tree branch') and m[:, 2].min() < 0.1]
+    centers = np.array([m[:, :2].mean(0) for m in trunks])
+    for name, mesh in trees:
+        distance = np.linalg.norm(centers - mesh[:, :2].mean(0), axis=1)
+        index = int(distance.argmin())
+        key = (f'Tree_{index}', False, False)
+        groups[key].append(mesh)
+        if name.startswith('Pine foliage'):
+            # Interior wood must not sort over a large triangular canopy face.
+            trunk = trunks[index]
+            trunk[:, 2] = np.minimum(trunk[:, 2], mesh[:, 2].min() + 0.08)
 
     rows, entries = [], []
     for index, ((label, solid, floor), parts) in enumerate(groups.items()):

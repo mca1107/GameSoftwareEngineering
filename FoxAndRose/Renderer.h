@@ -4,7 +4,9 @@
 #include <cstdint>
 #include <vector>
 #include <map>
-#include "Dependencies/glew.h"
+#include "Dependencies/glew/include/GL/glew.h"
+
+constexpr float HudScale = 1.15f;
 
 struct Vec2
 {

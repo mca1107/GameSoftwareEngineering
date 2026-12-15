@@ -124,6 +124,11 @@ public:
         return result;
     }
 
+    static float Scale(int width, int height)
+    {
+        return (std::max)(1.0f, (std::min)(HudScale, (std::min)(width / 1008.f, height / 668.f)));
+    }
+
     struct Layout
     {
         float x, y, w, h, right, listY, card;
@@ -143,7 +148,10 @@ public:
     void Mouse(int width, int height, int x, int y, int button)
     {
         Refresh();
-        Layout l(width, height);
+        const float scale = Scale(width, height);
+        x = int(x / scale);
+        y = int(y / scale);
+        Layout l(int(width / scale), int(height / scale));
         if (l.card <= 0 || x < l.right || x > l.x + l.w - 24 || y < l.listY || y > l.y + l.h - 38)
         {
             return;
@@ -170,9 +178,11 @@ public:
     void Draw(Renderer& r, int width, int height)
     {
         Refresh();
-        Layout l(width, height);
+        const float scale = Scale(width, height);
+        Layout l(int(width / scale), int(height / scale));
         const Color background{0.19f, 0.22f, 0.34f}, border{0.59f, 0.63f, 0.79f};
         r.Rect(0, 0, float(width), float(height), {0.01f, 0.02f, 0.015f, 0.8f});
+        r.SetUiTransform({}, scale, scale);
         r.Rect(l.x - 2, l.y - 2, l.w + 4, l.h + 4, border);
         r.Rect(l.x, l.y, l.w, l.h, background);
         r.Text(l.x + 24, l.y + 22, L"진행 중인 퀘스트", {0.97f, 0.84f, 0.55f}, 0.9f);
@@ -233,5 +243,6 @@ public:
         }
         r.Text(l.x + 24, l.y + l.h - 28, L"Q 닫기", Color(), 0.7f);
         r.Text(l.right, l.y + l.h - 28, L"목록 위에서 마우스 휠로 이동", Color(), 0.65f);
+        r.SetUiTransform();
     }
 };

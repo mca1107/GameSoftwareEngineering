@@ -414,29 +414,14 @@ bool Chapter1::DrawStoryUI(Renderer& r)
         return false;
     }
     const DialogueLine& line = DialogueLines()[m_DialoguePage];
-    // Conservative character width keeps long Korean dialogue inside the panel.
-    const size_t columns = static_cast<size_t>((std::max)(12, (m_Width - 96) / 21));
     const bool narration = line.speaker[0] == L'\0';
     const bool thought = line.thought;
     const std::wstring quote = thought ? L"'" : L"\"";
     const std::wstring text = narration ? std::wstring(line.text) : quote + line.text + quote;
-    std::vector<std::wstring> rows;
-    for (size_t start = 0; start < text.size();)
-    {
-        size_t count = (std::min)(columns, text.size() - start);
-        if (start + count < text.size())
-        {
-            size_t space = text.rfind(L' ', start + count - 1);
-            if (space != std::wstring::npos && space > start + count / 2)
-            {
-                count = space - start + 1;
-            }
-        }
-        rows.push_back(text.substr(start, count));
-        start += count;
-    }
+    const float logicalWidth = m_Width / HudScale;
+    const auto rows = r.WrapText(text, logicalWidth - 96, 0.95f);
     float panelHeight = 118.0f + static_cast<float>(rows.size()) * 28;
-    float y = m_Height - panelHeight - 30;
+    float y = m_Height - panelHeight * HudScale - 30;
     if (m_Dialogue == Dialogue::Map && m_DialoguePage >= 2)
     {
         float availableHeight = (std::max)(80.0f, y - 64);
@@ -449,7 +434,9 @@ bool Chapter1::DrawStoryUI(Renderer& r)
         float mapY = (std::max)(24.0f, (y - mapHeight) * 0.5f);
         DrawStoryMapPiece(r, 0, mapX, mapY, mapWidth, mapHeight);
     }
-    r.Rect(24, y, static_cast<float>(m_Width - 48), panelHeight, {0.025f, 0.05f, 0.045f, 0.97f});
+    r.SetUiTransform({0, y}, HudScale, HudScale);
+    y = 0;
+    r.Rect(24, y, logicalWidth - 48, panelHeight, {0.025f, 0.05f, 0.045f, 0.97f});
     r.Rect(24, y, 4, panelHeight, {0.86f, 0.68f, 0.36f});
     if (!narration)
     {
@@ -462,7 +449,8 @@ bool Chapter1::DrawStoryUI(Renderer& r)
     if (m_Dialogue == Dialogue::Intro && m_DialoguePage == 0)
     {
         // Right inset: 62 - 24 - 15 = 23; bottom inset: 45 - 22 = 23.
-        DrawMouseGuide(r, {m_Width - 62.0f, y + panelHeight - 45});
+        DrawMouseGuide(r, {logicalWidth - 62.0f, y + panelHeight - 45});
     }
+    r.SetUiTransform();
     return true;
 }

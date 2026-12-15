@@ -12,6 +12,66 @@
 
 namespace
 {
+HFONT CreateGameFont(const wchar_t* face)
+{
+    return CreateFontW(-20, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+                       OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                       DEFAULT_PITCH, face);
+}
+
+// Use one face for both GDI measurement and rasterization, even without the Korean language pack.
+const wchar_t* GameFontFace()
+{
+    struct FontChoice
+    {
+        const wchar_t* face = L"Malgun Gothic";
+        std::wstring registered;
+        FontChoice()
+        {
+            HDC dc = CreateCompatibleDC(nullptr);
+            HFONT font = CreateGameFont(face);
+            bool supported = false;
+            if (dc && font)
+            {
+                HGDIOBJ old = SelectObject(dc, font);
+                WORD glyph = 0xffff;
+                supported = GetGlyphIndicesW(dc, L"한", 1, &glyph, GGI_MARK_NONEXISTING_GLYPHS)
+                                != GDI_ERROR && glyph != 0xffff && glyph != 0;
+                SelectObject(dc, old);
+            }
+            if (font)
+                DeleteObject(font);
+            if (dc)
+                DeleteDC(dc);
+            if (supported)
+                return;
+
+            wchar_t path[32768]{};
+            DWORD n = GetModuleFileNameW(nullptr, path, 32768);
+            if (n && n < 32768)
+            {
+                std::wstring exe(path, n);
+                auto file = exe.substr(0, exe.find_last_of(L"\\/") + 1) +
+                            L"Fonts\\NanumGothic-Regular.ttf";
+                if (AddFontResourceExW(file.c_str(), FR_PRIVATE, nullptr))
+                {
+                    registered = file;
+                    face = L"NanumGothic";
+                    return;
+                }
+            }
+            std::cerr << "Missing Korean font: Fonts/NanumGothic-Regular.ttf\n";
+        }
+        ~FontChoice()
+        {
+            if (!registered.empty())
+                RemoveFontResourceExW(registered.c_str(), FR_PRIVATE, nullptr);
+        }
+    };
+    static const FontChoice choice;
+    return choice.face;
+}
+
 std::string ReadShader(const wchar_t* name)
 {
     // Load beside the executable, independently of the debugger's working directory.
@@ -354,20 +414,7 @@ Renderer::TextImage Renderer::MakeText(const std::wstring& text)
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc)
         return result;
-    HFONT font = CreateFontW(-20,
-                             0,
-                             0,
-                             0,
-                             FW_MEDIUM,
-                             FALSE,
-                             FALSE,
-                             FALSE,
-                             DEFAULT_CHARSET,
-                             OUT_DEFAULT_PRECIS,
-                             CLIP_DEFAULT_PRECIS,
-                             ANTIALIASED_QUALITY,
-                             DEFAULT_PITCH,
-                             L"Malgun Gothic");
+    HFONT font = CreateGameFont(GameFontFace());
     if (!font)
     {
         DeleteDC(dc);
@@ -540,20 +587,7 @@ std::vector<std::wstring> Renderer::WrapText(const std::wstring& text, float wid
         return found->second;
     }
     HDC dc = CreateCompatibleDC(nullptr);
-    HFONT font = CreateFontW(-20,
-                             0,
-                             0,
-                             0,
-                             FW_MEDIUM,
-                             FALSE,
-                             FALSE,
-                             FALSE,
-                             DEFAULT_CHARSET,
-                             OUT_DEFAULT_PRECIS,
-                             CLIP_DEFAULT_PRECIS,
-                             ANTIALIASED_QUALITY,
-                             DEFAULT_PITCH,
-                             L"Malgun Gothic");
+    HFONT font = CreateGameFont(GameFontFace());
     if (!dc || !font)
     {
         if (font)

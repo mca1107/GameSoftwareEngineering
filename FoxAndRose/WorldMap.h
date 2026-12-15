@@ -44,8 +44,6 @@ struct FieldObject
     bool solid;
 };
 
-// Temporary menu-only bypass; ordinary region exits still require story completion.
-constexpr bool DebugChapterBookmarks = false;
 
 inline const wchar_t* ChapterTitle(int chapter)
 {

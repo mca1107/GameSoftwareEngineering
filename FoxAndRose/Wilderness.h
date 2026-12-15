@@ -89,16 +89,6 @@ public:
                      {
                          DrawRegionTerrain(r);
                      });
-        for (int i = 0; i < 2; ++i)
-        {
-            auto& npc = m_RegionScene.Root().CreateChild<Actor>("TestNpc");
-            npc.SetDraw(ActorLayer::World,
-                        [this, i](const Actor&, Renderer& r)
-                        {
-                            DrawTestNpc(r, i);
-                        });
-            m_TestNpcActors[i] = &npc;
-        }
         m_RegionFox = &m_RegionScene.Root().CreateChild<Actor>("RegionFox", m_RegionPosition);
         m_RegionFox->SetDraw(ActorLayer::World,
                              [this](const Actor&, Renderer& r)
@@ -208,19 +198,6 @@ public:
         return !region && m_Combat.stats.hp <= 0;
     }
 
-    void SkipMaterials()
-    {
-        auto& map = SharedWorldMap();
-        if (region || map.bridgeRepaired)
-            return;
-        map.trailQuest = map.bridgeQuest = true;
-        map.timber = 3;
-        map.rope = 2;
-        // Leave both NPCs available for their own quests.
-        map.rewards[2] = map.rewards[3] = map.rewards[4] = true;
-        journal.tracked = 0;
-        journal.Refresh();
-    }
 
     bool DialogueActive() const
     {
@@ -320,14 +297,16 @@ public:
         {
             if (m_MerchantDialogue == MerchantDialogue::Offer)
             {
-                if (!ranged && x >= m_Width - 212 && x <= m_Width - 48)
+                const float right = (m_Width - x) / HudScale;
+                const float choiceY = m_Height + (y - m_Height) / HudScale;
+                if (!ranged && right >= 48 && right <= 212)
                 {
                     float top = MerchantChoicesTop();
-                    if (y >= top + 16 && y <= top + 54)
+                    if (choiceY >= top + 16 && choiceY <= top + 54)
                     {
                         ChooseMerchant(true);
                     }
-                    else if (y >= top + 64 && y <= top + 102)
+                    else if (choiceY >= top + 64 && choiceY <= top + 102)
                     {
                         ChooseMerchant(false);
                     }
@@ -469,18 +448,6 @@ public:
             return;
         dt = (std::max)(0.0f, (std::min)(dt, 0.05f));
         time += dt;
-        if (region == 2 && m_TestNpcsCreated)
-        {
-            m_TestNpcTime += dt;
-            for (int index = 0; index < 2; ++index)
-            {
-                if (WorldMap::Distance(m_RegionPosition, TestNpcPosition(index)) < 0.65f)
-                {
-                    m_TestNpcTime -= dt;
-                    break;
-                }
-            }
-        }
         float x = (keys['d'] ? 1.0f : 0) - (keys['a'] ? 1.0f : 0);
         float y = (keys['s'] ? 1.0f : 0) - (keys['w'] ? 1.0f : 0);
         moving = (x != 0 || y != 0) && m_Combat.knockbackTime <= 0;
@@ -494,24 +461,10 @@ public:
             delta.y *= (2.5f * 30 / 28) * (m_Running ? 1.5f : 1.0f) * dt / length;
             if (region)
             {
-                Vec2 previous = m_RegionPosition;
                 m_RegionPosition.x =
                     (std::max)(1.0f, (std::min)(15.0f, m_RegionPosition.x + delta.x));
                 m_RegionPosition.y =
                     (std::max)(1.0f, (std::min)(15.0f, m_RegionPosition.y + delta.y));
-                if (region == 2 && m_TestNpcsCreated)
-                {
-                    for (int index = 0; index < 2; ++index)
-                    {
-                        if (WorldMap::Distance(m_RegionPosition, TestNpcPosition(index)) < 0.65f &&
-                            WorldMap::Distance(m_RegionPosition, TestNpcPosition(index)) <
-                                WorldMap::Distance(previous, TestNpcPosition(index)))
-                        {
-                            m_RegionPosition = previous;
-                            break;
-                        }
-                    }
-                }
             }
             else
             {
@@ -626,10 +579,6 @@ public:
     void EnterRegion(int chapter)
     {
         region = chapter;
-        if (chapter == 2)
-        {
-            m_TestNpcsCreated = true;
-        }
         m_RegionPosition = {8, 12};
     }
 
@@ -658,11 +607,6 @@ public:
         {
 #ifdef FAR_ACTOR_SCENE
             m_RegionFox->SetWorldPosition(m_RegionPosition);
-            for (int i = 0; i < 2; ++i)
-            {
-                m_TestNpcActors[i]->SetWorldPosition(TestNpcPosition(i));
-                m_TestNpcActors[i]->SetVisible(region == 2 && m_TestNpcsCreated);
-            }
             r.DrawScene(m_RegionScene,
                         {m_RegionPosition, width, height, m_Scale},
                         time,
@@ -1048,9 +992,7 @@ private:
     int m_Width = 1280, m_Height = 800;
     float m_Scale = 28;
     Vec2 m_RegionPosition{8, 12};
-    bool m_TestNpcsCreated = false;
     std::array<bool, 5> m_VillageVisited{};
-    float m_TestNpcTime = 0;
     FieldCombat m_Combat;
     std::array<bool, WorldMap::Width * WorldMap::Height> m_Explored{};
     bool m_Running = false;
@@ -1087,7 +1029,6 @@ private:
     std::vector<SceneryActor*> m_Scenery;
     Actor* m_Fox = nullptr;
     Actor* m_RegionFox = nullptr;
-    Actor* m_TestNpcActors[2] = {};
 #endif
 
     void Reveal()
@@ -1554,6 +1495,7 @@ private:
 
     void DrawHud(Renderer& r)
     {
+        r.SetUiTransform({}, HudScale, HudScale);
         r.Rect(14, 14, 230, 190, {0.06f, 0.10f, 0.09f, 0.92f});
         r.Text(28, 25, L"야생 지대", {0.92f, 0.85f, 0.63f}, 0.85f);
         auto mini = [](Vec2 p)
@@ -1613,6 +1555,7 @@ private:
                    Color(),
                    0.6f);
         }
+        r.SetUiTransform();
         if (!journal.guidance && !DialogueActive() && CanAct() && SharedWorldMap().trailQuest &&
             !SharedWorldMap().bridgeRepaired && Visible({163, 120}, 0))
         {
@@ -1626,6 +1569,7 @@ private:
         {
             DrawQuestGuidance(r);
         }
+        r.SetUiTransform({m_Width * (1 - HudScale), 0}, HudScale, HudScale);
         if (Journey().dashUnlocked)
         {
             Vec2 staminaCenter{m_Width - 286.0f, 41};
@@ -1649,6 +1593,7 @@ private:
                    true,
                    true);
         }
+        r.SetUiTransform();
         if (!DialogueActive() && CanAct())
         {
             int target = NearbyQuestTarget();
@@ -1668,6 +1613,7 @@ private:
                    0.9f,
                    true);
         }
+        r.SetUiTransform({m_Width * (1 - HudScale), 0}, HudScale, HudScale);
         if (Journey().attackUnlocked)
         {
             r.Rect(m_Width - 250.0f, 14, 236, 52, {0.06f, 0.10f, 0.09f, 0.92f});
@@ -1686,21 +1632,24 @@ private:
                    8,
                    {0.65f, 0.23f, 0.16f});
         }
+        r.SetUiTransform();
         if (m_Combat.noticeTime > 0)
             r.Text(m_Width * 0.5f, m_Height - 68.0f, m_Combat.notice, {0.95f, 0.8f, 0.5f}, 0.8f, true);
+        const float dialogWidth = m_Width / HudScale;
+        r.SetUiTransform({0, m_Height * (1 - HudScale)}, HudScale, HudScale);
         if (m_MerchantDialogue != MerchantDialogue::None)
         {
             const Color dialogBackground{0.025f, 0.05f, 0.04f, 0.97f};
             const Color dialogText{0.92f, 0.91f, 0.82f};
             float top = m_Height - 230.0f;
-            r.Rect(24, top, m_Width - 48.0f, 210, dialogBackground);
+            r.Rect(24, top, dialogWidth - 48.0f, 210, dialogBackground);
             r.Text(48, top + 20, L"떠돌이 상인", {0.94f, 0.79f, 0.45f}, 1.1f);
             bool offer = m_MerchantDialogue == MerchantDialogue::Offer;
             std::wstring message = offer
                                        ? L"이봐, 회복약 필요해? 물건 몇 개만 구해다 주면 바꿔줄 "
                                          L"수 있어. 회복약 하나에 고철 다섯 개와 크리처 가죽 세 개야."
                                        : m_MerchantReply;
-            auto rows = r.WrapText(L"\"" + message + L"\"", m_Width - 136.0f, 0.95f);
+            auto rows = r.WrapText(L"\"" + message + L"\"", dialogWidth - 136.0f, 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
             {
                 r.Text(48, top + 62 + i * 28, rows[i], dialogText, 0.95f);
@@ -1710,8 +1659,8 @@ private:
                 for (int i = 0; i < 2; ++i)
                 {
                     float y = MerchantChoicesTop() + 16 + i * 48;
-                    r.Rect(m_Width - 212.0f, y, 164, 38, dialogBackground);
-                    r.Text(m_Width - 130.0f,
+                    r.Rect(dialogWidth - 212.0f, y, 164, 38, dialogBackground);
+                    r.Text(dialogWidth - 130.0f,
                            y + 19,
                            i == 0 ? L"거래한다" : L"거래하지 않는다",
                            dialogText,
@@ -1727,7 +1676,7 @@ private:
                                              L"'바깥은 정말 넓네. 어디로 가야 할지 모르겠어...'",
                                              L"'일단 지도에 그려진 길을 따라가 볼까?'"};
             float top = m_Height - 180.0f;
-            r.Rect(24, top, m_Width - 48.0f, 160, {0.025f, 0.05f, 0.04f, 0.97f});
+            r.Rect(24, top, dialogWidth - 48.0f, 160, {0.025f, 0.05f, 0.04f, 0.97f});
             r.Text(48,
                    top + 22,
                    m_VillageLines.empty() ? L"여우" : m_VillageLines[m_VillagePage].name,
@@ -1755,10 +1704,11 @@ private:
                 m_VillageLines.empty()
                     ? std::wstring(line)
                     : L"\"" + std::wstring(m_VillageLines[m_VillagePage].text) + L"\"";
-            auto rows = r.WrapText(spoken, m_Width - 136.0f, 0.95f);
+            auto rows = r.WrapText(spoken, dialogWidth - 136.0f, 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
                 r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
         }
+        r.SetUiTransform();
         if (CanAct())
         {
             Vec2 guide = Project(position);
@@ -1832,74 +1782,6 @@ private:
         }
     }
 
-    float TestNpcPhase(int index) const
-    {
-        return std::fmod(m_TestNpcTime + index * 4.0f, 16.0f);
-    }
-
-    const char* TestNpcState(int index) const
-    {
-        float phase = TestNpcPhase(index);
-        return phase < 4 ? "대기" : phase < 8 ? "이동 중" : phase < 12 ? "휴식" : "이동 중";
-    }
-
-    Vec2 TestNpcPosition(int index) const
-    {
-        float phase = TestNpcPhase(index);
-        float offset = phase < 4    ? 0
-                       : phase < 8  ? (phase - 4) * 0.5f
-                       : phase < 12 ? 2
-                                    : (16 - phase) * 0.5f;
-        return {5.0f + index * 5 + offset, 7.0f + index * 2};
-    }
-
-    void DrawTestNpc(Renderer& r, int index)
-    {
-        if (region != 2 || !m_TestNpcsCreated)
-        {
-            return;
-        }
-        Vec2 p = Project(TestNpcPosition(index));
-        float scale = m_Scale / 28;
-        r.Ellipse(p, 10 * scale, 4 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
-        r.DrawModel(Renderer::Model::Rose, p, 0.76f * scale);
-        r.Text(p.x,
-               p.y - 78 * scale,
-               L"테스트 NPC " + std::to_wstring(index + 1),
-               {0.94f, 0.84f, 0.57f},
-               0.65f,
-               true);
-    }
-
-    void DrawRegionCharacters(Renderer& r)
-    {
-        std::vector<int> order{-1};
-        if (region == 2 && m_TestNpcsCreated)
-        {
-            order.push_back(0);
-            order.push_back(1);
-        }
-        std::stable_sort(order.begin(),
-                         order.end(),
-                         [&](int a, int b)
-                         {
-                             Vec2 pa = a < 0 ? m_RegionPosition : TestNpcPosition(a);
-                             Vec2 pb = b < 0 ? m_RegionPosition : TestNpcPosition(b);
-                             return pa.x + pa.y < pb.x + pb.y;
-                         });
-        for (int index : order)
-        {
-            if (index < 0)
-            {
-                DrawRegionFox(r);
-            }
-            else
-            {
-                DrawTestNpc(r, index);
-            }
-        }
-    }
-
     void DrawRegionTerrain(Renderer& r)
     {
         for (int y = 0; y < 17; ++y)
@@ -1961,7 +1843,7 @@ private:
     {
         r.Begin(time);
         DrawRegionTerrain(r);
-        DrawRegionCharacters(r);
+        DrawRegionFox(r);
         r.FinishWorld(time);
         DrawRegionHud(r);
         r.Flush();

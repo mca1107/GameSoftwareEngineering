@@ -113,12 +113,13 @@ inline Vec2 PlaceGuideIcon(float width,
                            float leftHudBottom = 262)
 {
     constexpr float inset = 34;
-    std::vector<Vec2> contour{{272, inset}};
+    leftHudBottom *= HudScale;
+    std::vector<Vec2> contour{{272 * HudScale, inset}};
     if (hasHp)
     {
-        contour.push_back({width - 380, inset});
-        contour.push_back({width - 380, 112});
-        contour.push_back({width - inset, 112});
+        contour.push_back({width - 312 * HudScale - inset, inset});
+        contour.push_back({width - 312 * HudScale - inset, 112 * HudScale});
+        contour.push_back({width - inset, 112 * HudScale});
     }
     else
     {
@@ -127,7 +128,7 @@ inline Vec2 PlaceGuideIcon(float width,
     contour.push_back({width - inset, height - inset});
     contour.push_back({inset, height - inset});
     contour.push_back({inset, leftHudBottom});
-    contour.push_back({272, leftHudBottom});
+    contour.push_back({272 * HudScale, leftHudBottom});
     Vec2 center{width * 0.5f, height * 0.5f};
     Vec2 direction{target.x - center.x, target.y - center.y};
     float best = 1e30f;

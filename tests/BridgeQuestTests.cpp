@@ -68,11 +68,15 @@ int main()
         assert(map.timber == 3 && map.rope == 1);
         assert(!map.RepairBridge());
         assert(map.CollectBridgeMaterial(2));
+        assert(!map.RepairBridge());
+        assert(map.timber == 3 && map.rope == 2);
+        map.bridgeBossDefeated = true;
         assert(map.RepairBridge());
         assert(map.timber == 0 && map.rope == 0);
         assert(!map.RepairBridge());
         assert(Reachable(map, map.regions[1]));
         map.Generate(seed);
+        assert(!map.bridgeBossDefeated);
         assert(!map.bridgeQuest && !map.bridgeRepaired && map.timber == 0 && map.rope == 0);
     }
 }

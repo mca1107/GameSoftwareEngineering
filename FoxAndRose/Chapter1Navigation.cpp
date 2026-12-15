@@ -113,6 +113,7 @@ void Chapter1::DrawObjectiveMarkers(Renderer& r, bool labels)
 
 void Chapter1::DrawMinimap(Renderer& r)
 {
+    r.SetUiTransform({}, HudScale, HudScale);
     const float x = 18, y = 24;
     r.Rect(x, y, 220, 204, {0.035f, 0.07f, 0.065f, 0.95f});
     r.Text(x + 10, y + 7, m_MapName, Color(), 0.85f);
@@ -181,4 +182,5 @@ void Chapter1::DrawMinimap(Renderer& r)
         r.Ellipse(map(creature.LocalPosition()), 2, 2, {0.8f, 0.34f, 0.27f});
     }
     r.Ellipse(map(m_Player), 3, 3, {1, 1, 1});
+    r.SetUiTransform();
 }

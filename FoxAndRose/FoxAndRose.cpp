@@ -16,8 +16,10 @@ but WITHOUT ANY WARRANTY.
 #include "Chapter2.h"
 #include "Wilderness.h"
 #include "MonitoringServer.h"
-#include "Dependencies/freeglut.h"
 #include <windows.h>
+#include <timeapi.h>
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
 #include <memory>
 #include <chrono>
 #include <algorithm>
@@ -55,7 +57,7 @@ bool sessionStarted = false;
 bool keys[256] = {};
 int width = 1280, height = 800;
 int mouseX = -1, mouseY = -1;
-HWND gameWindow = nullptr;
+GLFWwindow* gameWindow = nullptr;
 auto previous = std::chrono::steady_clock::now();
 
 struct Button
@@ -70,24 +72,12 @@ struct Button
 
 Button MainButton()
 {
-    return {width * 0.5f - 140, height * 0.5f + 28, 280, 54};
+    return {width * 0.5f - 155, height * 0.5f - 48, 310, 84};
 }
 
-bool CanSkipChapter1()
+Button ExitButton()
 {
-    return chapter1 && Journey().activeRegion == 1;
-}
-
-bool CanSkipMaterials()
-{
-    return !chapter1 && !chapter2 && wilderness && wilderness->region == 0 &&
-           !SharedWorldMap().bridgeRepaired &&
-           (SharedWorldMap().timber < 3 || SharedWorldMap().rope < 2);
-}
-
-Button SkipButton()
-{
-    return {width * 0.5f - 140, height * 0.5f + 94, 280, 54};
+    return {width * 0.5f - 155, height * 0.5f + 72, 310, 84};
 }
 
 void ResetInput()
@@ -133,10 +123,9 @@ InventoryStatus CurrentStatus()
     return status;
 }
 
-void EnterChapter(int chapter, bool debugEntry = false)
+void EnterChapter(int chapter)
 {
-    if (sessionStarted && !Journey().CanLeave() && Journey().activeRegion != chapter &&
-        !(debugEntry && DebugChapterBookmarks))
+    if (sessionStarted && !Journey().CanLeave() && Journey().activeRegion != chapter)
     {
         return;
     }
@@ -173,10 +162,9 @@ void FinishChapter1()
     {
         return;
     }
-    // Both normal completion and the debug shortcut grant the first map piece.
     Journey().mapPieces |= chapter1->Status().mapPieces | 1;
     Journey().axeEquipped = true;
-    Journey().axeOwned = true; // Normal departure and debug skip both grant the axe.
+    Journey().axeOwned = true;
     Journey().Complete(1);
     chapter1->StopSound();
     chapter1.reset();
@@ -245,34 +233,22 @@ void ConfigureApplicationScene()
                        {
                            wilderness->journal.Draw(r, width, height);
                        });
-    pauseActor.SetDraw(
-        ActorLayer::Overlay,
-        [](const Actor&, Renderer&)
-        {
-            renderer->Rect(0,
-                           0,
-                           static_cast<float>(width),
-                           static_cast<float>(height),
-                           {0.01f, 0.025f, 0.02f, 0.72f});
-            renderer->Rect(width * 0.5f - 220,
-                           height * 0.5f - 115,
-                           440,
-                           (CanSkipChapter1() || CanSkipMaterials()) ? 315.0f : 245.0f,
-                           {0.055f, 0.09f, 0.075f, 0.98f});
-            renderer->Text(
-                width * 0.5f - 40, height * 0.5f - 85, L"일시정지", {0.95f, 0.85f, 0.6f});
-            renderer->Text(
-                width * 0.5f - 126, height * 0.5f - 42, L"ESC를 다시 누르면 계속합니다.");
-            DrawButton(MainButton(), L"메인화면으로");
-            if (CanSkipChapter1() || CanSkipMaterials())
-            {
-                DrawButton(SkipButton(), CanSkipChapter1() ? L"챕터 1 스킵" : L"재료 수집 스킵");
-            }
-            renderer->Text(width * 0.5f - 163,
-                           height * 0.5f + ((CanSkipChapter1() || CanSkipMaterials()) ? 162 : 92),
-                           L"방문 기록과 현재 진행을 유지합니다.",
-                           {0.65f, 0.73f, 0.65f});
-        });
+    pauseActor.SetDraw(ActorLayer::Overlay, [](const Actor&, Renderer& r)
+    {
+        const float x = width * 0.5f, y = height * 0.5f;
+        const Color gold{0.95f, 0.85f, 0.6f};
+        r.Rect(0, 0, float(width), float(height), {0.01f, 0.025f, 0.02f, 0.72f});
+        r.Rect(x - 202, y - 224, 404, 448, gold);
+        r.Rect(x - 200, y - 222, 400, 444, {0.055f, 0.09f, 0.075f});
+        const Vec2 a{x - 114, y - 174}, b{x - 91, y - 158}, c{x - 114, y - 142};
+        r.Line(a, b, 3, gold);
+        r.Line(b, c, 3, gold);
+        r.Line(c, a, 3, gold);
+        r.Text(x + 20, y - 158, L"일시정지 중", gold, 1.55f, true, true);
+        r.Text(x, y - 103, L"ESC를 눌러 계속하기", Color(), 0.9f, true, true);
+        DrawButton(MainButton(), L"메인화면으로 이동하기");
+        DrawButton(ExitButton(), L"게임 종료하기");
+    });
     wildernessActor.SetDraw(ActorLayer::World,
                             [](const Actor&, Renderer& r)
                             {
@@ -317,19 +293,17 @@ void Display()
     renderer->EndProfileFrame();
     {
         ProfileScope present(ProfileMetric::FramePresent);
-        glutSwapBuffers();
+        glfwSwapBuffers(gameWindow);
     }
     Profiler::Get().EndFrame();
 }
 
 void Resize(int w, int h)
 {
-    width = (std::max)(800, w);
-    height = (std::max)(600, h);
-    if (w < 800 || h < 600)
-    {
-        glutReshapeWindow(width, height);
-    }
+    if (w <= 0 || h <= 0)
+        return;
+    width = w;
+    height = h;
     if (renderer)
     {
         renderer->Resize(width, height);
@@ -475,12 +449,12 @@ void Mouse(int button, int state, int x, int y)
 {
     mouseX = x;
     mouseY = y;
-    if (state == GLUT_UP && screen == Screen::Inventory && button == GLUT_LEFT_BUTTON)
+    if (state == GLFW_RELEASE && screen == Screen::Inventory && button == GLFW_MOUSE_BUTTON_LEFT)
     {
         ReleaseInventoryItem(width, height, x, y, CurrentStatus(), inventoryView);
         return;
     }
-    if (state != GLUT_DOWN)
+    if (state != GLFW_PRESS)
     {
         return;
     }
@@ -491,87 +465,52 @@ void Mouse(int button, int state, int x, int y)
     }
     if (screen == Screen::Inventory)
     {
-        if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON)
+        if (button == GLFW_MOUSE_BUTTON_LEFT || button == GLFW_MOUSE_BUTTON_RIGHT)
         {
             ClickInventoryPanel(
-                width, height, x, y, CurrentStatus(), inventoryView, button == GLUT_RIGHT_BUTTON);
+                width, height, x, y, CurrentStatus(), inventoryView, button == GLFW_MOUSE_BUTTON_RIGHT);
         }
         return;
     }
     if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness)
     {
-        if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON)
+        if (button == GLFW_MOUSE_BUTTON_LEFT || button == GLFW_MOUSE_BUTTON_RIGHT)
         {
-            wilderness->Click(button == GLUT_RIGHT_BUTTON, x, y);
+            wilderness->Click(button == GLFW_MOUSE_BUTTON_RIGHT, x, y);
         }
         return;
     }
     if (screen == Screen::Playing && chapter2)
     {
-        if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON)
+        if (button == GLFW_MOUSE_BUTTON_LEFT || button == GLFW_MOUSE_BUTTON_RIGHT)
         {
-            chapter2->Click(button == GLUT_RIGHT_BUTTON, x, y);
+            chapter2->Click(button == GLFW_MOUSE_BUTTON_RIGHT, x, y);
         }
         return;
     }
-    if (button != GLUT_LEFT_BUTTON)
+    if (button != GLFW_MOUSE_BUTTON_LEFT)
     {
         return;
     }
     if (screen == Screen::Main)
     {
         BookMenu::Action action = bookMenu.Click(x, y, width, height);
-        if (action >= BookMenu::Action::Chapter1 && action <= BookMenu::Action::Chapter8)
-        {
-            EnterChapter(static_cast<int>(action) - static_cast<int>(BookMenu::Action::Chapter1) +
-                             1,
-                         sessionStarted);
-        }
-        else if (action == BookMenu::Action::DebugWilderness && DebugChapterBookmarks)
-        {
-            if (!wilderness)
-            {
-                wilderness.reset(new Wilderness());
-            }
-            sessionStarted = true;
-            // Debug travel does not complete a chapter or award its map fragment.
-            // Keep the existing field position, exploration and combat state.
-            if (chapter1)
-            {
-                chapter1->StopSound();
-            }
-            chapter1.reset();
-            chapter2.reset();
-            wilderness->region = 0;
-            Journey().activeRegion = 0;
-            inventoryView = {};
-            screen = Screen::Playing;
-            ResetInput();
-        }
-        else if (action == BookMenu::Action::Resume && sessionStarted)
+        if (action == BookMenu::Action::Resume && sessionStarted)
         {
             screen = Screen::Playing;
             ResetInput();
         }
         else if (action == BookMenu::Action::Exit)
         {
-            Close();
-            glutLeaveMainLoop();
+            glfwSetWindowShouldClose(gameWindow, GLFW_TRUE);
         }
         return; // Starting the game cannot also advance its first monologue page.
     }
     if (screen == Screen::Paused)
     {
-        if (CanSkipMaterials() && SkipButton().Contains(x, y))
+        if (ExitButton().Contains(x, y))
         {
-            wilderness->SkipMaterials();
-            screen = Screen::Playing;
-            ResetInput();
-            return;
-        }
-        if (CanSkipChapter1() && SkipButton().Contains(x, y))
-        {
-            FinishChapter1();
+            glfwSetWindowShouldClose(gameWindow, GLFW_TRUE);
             return;
         }
         if (MainButton().Contains(x, y))
@@ -594,7 +533,6 @@ void MouseWheel(int, int direction, int x, int y)
     if (screen == Screen::Quest && wilderness)
     {
         wilderness->journal.Mouse(width, height, x, y, direction > 0 ? 3 : 4);
-        glutPostRedisplay();
     }
 }
 
@@ -602,7 +540,6 @@ void MouseMove(int x, int y)
 {
     mouseX = x;
     mouseY = y;
-    glutPostRedisplay();
 }
 
 std::string MonitoringUtf8(const std::wstring& value)
@@ -668,7 +605,7 @@ void PublishMonitoring()
         }
     }
     bool running =
-        screen == Screen::Playing && (!gameWindow || GetForegroundWindow() == gameWindow);
+        screen == Screen::Playing && glfwGetWindowAttrib(gameWindow, GLFW_FOCUSED);
     auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
                          std::chrono::system_clock::now().time_since_epoch())
                          .count();
@@ -722,7 +659,7 @@ void PublishMonitoring()
         stages, ++sequence, timestamp, state, monitoringRegion, running, player, progress));
 }
 
-void Tick(int)
+void Tick()
 {
     ProfileScope profileScope(ProfileMetric::AppUpdate);
     if (!renderer)
@@ -732,15 +669,16 @@ void Tick(int)
     auto now = std::chrono::steady_clock::now();
     float dt = std::chrono::duration<float>(now - previous).count();
     previous = now;
-    if (!gameWindow || GetForegroundWindow() == gameWindow)
+    if (glfwGetWindowAttrib(gameWindow, GLFW_FOCUSED))
     {
-        keys[16] = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+        keys[16] = glfwGetKey(gameWindow, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
+                   glfwGetKey(gameWindow, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
         applicationScene.Update(dt);
         // Enter only after traversal; constructing the chapter mutates its scene graph.
         if (pendingBookAction == BookMenu::Action::Chapter1)
         {
             pendingBookAction = BookMenu::Action::None;
-            EnterChapter(1, false);
+            EnterChapter(1);
         }
         if (screen == Screen::Playing && chapter1 && chapter1->ReadyForChapter2())
         {
@@ -758,71 +696,143 @@ void Tick(int)
     if (screen == Screen::Playing && (chapter1 || chapter2 || wilderness))
         (void)CurrentStatus(); // Record acquisition order even when the inventory is closed.
     PublishMonitoring();
-    glutPostRedisplay();
-    glutTimerFunc(16, Tick, 0);
+}
+
+// Mouse coordinates use window units, while rendering and UI hit tests use framebuffer pixels.
+void Cursor(GLFWwindow* window, double x, double y)
+{
+    int w, h;
+    glfwGetWindowSize(window, &w, &h);
+    if (w > 0 && h > 0)
+        MouseMove(int(x * width / w), int(y * height / h));
+}
+
+void RefreshCursor(GLFWwindow* window)
+{
+    double x, y;
+    glfwGetCursorPos(window, &x, &y);
+    Cursor(window, x, y);
+}
+
+void Keyboard(GLFWwindow*, int key, int, int action, int)
+{
+    if (action == GLFW_REPEAT)
+        return;
+    // Physical keys keep WASD and shortcuts independent of the current IME.
+    if (key == GLFW_KEY_ESCAPE)
+        key = 27;
+    else if (key < GLFW_KEY_SPACE || key > GLFW_KEY_GRAVE_ACCENT)
+        return;
+    if (action == GLFW_PRESS)
+        KeyDown(static_cast<unsigned char>(key), 0, 0);
+    else
+        KeyUp(static_cast<unsigned char>(key), 0, 0);
+}
+
+void BindInput(GLFWwindow* window)
+{
+    glfwSetWindowSizeLimits(window, 800, 600, GLFW_DONT_CARE, GLFW_DONT_CARE);
+    glfwSetFramebufferSizeCallback(window, [](GLFWwindow* w, int x, int y) {
+        Resize(x, y);
+        RefreshCursor(w);
+    });
+    glfwSetWindowFocusCallback(window, [](GLFWwindow*, int focused) {
+        ResetInput();
+        if (!focused)
+            inventoryView.dragItem = inventoryView.dragSource = -1;
+    });
+    glfwSetKeyCallback(window, Keyboard);
+    glfwSetCursorPosCallback(window, Cursor);
+    glfwSetMouseButtonCallback(window, [](GLFWwindow* w, int button, int action, int) {
+        if (button != GLFW_MOUSE_BUTTON_LEFT && button != GLFW_MOUSE_BUTTON_RIGHT)
+            return;
+        RefreshCursor(w);
+        Mouse(button, action, mouseX, mouseY);
+    });
+    glfwSetScrollCallback(window, [](GLFWwindow* w, double, double dy) {
+        if (dy == 0)
+            return;
+        RefreshCursor(w);
+        MouseWheel(0, dy > 0 ? 1 : -1, mouseX, mouseY);
+    });
+    RefreshCursor(window);
+}
+
+bool InitializeGraphics()
+{
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_DEPTH_BITS, 0);
+    glfwWindowHint(GLFW_STENCIL_BITS, 0);
+    gameWindow = glfwCreateWindow(width, height, "Fox And Rose", nullptr, nullptr);
+    if (!gameWindow)
+        return false;
+    glfwMakeContextCurrent(gameWindow);
+    // The event loop already paces frames. A second wait here can miss a refresh.
+    glfwSwapInterval(0);
+    glewExperimental = GL_TRUE;
+    if (glewInit() != GLEW_OK || !GLEW_VERSION_3_3)
+        return false;
+    // GLEW can query unsupported extensions when creating a core context.
+    while (glGetError() != GL_NO_ERROR) {}
+    glfwGetFramebufferSize(gameWindow, &width, &height);
+    renderer.reset(new Renderer(width, height));
+    return renderer->IsInitialized();
 }
 } // namespace
 
-int main(int argc, char** argv)
+int main()
 {
     ConfigureApplicationScene();
     (void)SharedWorldMap();
-    glutInit(&argc, argv);
-    glutInitContextVersion(3, 3);
-    glutInitContextProfile(GLUT_CORE_PROFILE);
-    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
-    glutInitWindowSize(width, height);
-    glutCreateWindow("Fox And Rose");
-    gameWindow = GetActiveWindow();
-    if (gameWindow)
+    glfwSetErrorCallback([](int code, const char* message) {
+        std::cerr << "GLFW " << code << ": " << message << '\n';
+    });
+    const bool ready = glfwInit() && InitializeGraphics();
+    if (ready)
     {
-        SetWindowTextW(gameWindow, L"Fox And Rose");
+        screen = Screen::Main;
+        BindInput(gameWindow);
+        PublishMonitoring();
+        monitoringServer.Start();
+        const bool fineTimer = timeBeginPeriod(1) == TIMERR_NOERROR;
+        ResetInput();
+        while (!glfwWindowShouldClose(gameWindow))
+        {
+            const double start = glfwGetTime();
+            glfwPollEvents();
+            if (glfwWindowShouldClose(gameWindow))
+                break;
+            Tick();
+            if (glfwGetWindowAttrib(gameWindow, GLFW_ICONIFIED))
+            {
+                glfwWaitEventsTimeout(0.1);
+                continue;
+            }
+            Display();
+            // GLFW's Win32 wait uses whole milliseconds. Round up to avoid a busy loop.
+            while (!glfwWindowShouldClose(gameWindow))
+            {
+                const double remaining = 0.016 - (glfwGetTime() - start);
+                if (remaining <= 0)
+                    break;
+                glfwWaitEventsTimeout(std::ceil(remaining * 1000.0) / 1000.0);
+            }
+        }
+        if (fineTimer)
+            timeEndPeriod(1);
     }
-    glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE, GLUT_ACTION_GLUTMAINLOOP_RETURNS);
-    glewExperimental = GL_TRUE;
-    GLenum status = glewInit();
-    if (status != GLEW_OK || !GLEW_VERSION_3_3)
+    else
     {
-        MessageBoxW(nullptr,
-                    L"OpenGL 3.3 초기화에 실패했습니다. 그래픽 드라이버를 확인하세요.",
-                    L"렌더러 초기화 실패",
-                    MB_OK | MB_ICONERROR);
-        glutDestroyWindow(glutGetWindow());
-        return 1;
+        MessageBoxW(nullptr, L"그래픽 초기화에 실패했습니다. OpenGL 3.3 드라이버와 셰이더 파일, "
+                             L"콘솔 로그를 확인하세요.", L"렌더러 초기화 실패", MB_OK | MB_ICONERROR);
     }
-    // GLEW may leave GL_INVALID_ENUM after querying a core context.
-    while (glGetError() != GL_NO_ERROR)
-    {
-    }
-    renderer.reset(new Renderer(width, height));
-    if (!renderer->IsInitialized())
-    {
-        MessageBoxW(
-            nullptr,
-            L"셰이더를 초기화하지 못했습니다. 실행 파일 옆 Shaders 폴더와 콘솔 로그를 확인하세요.",
-            L"렌더러 초기화 실패",
-            MB_OK | MB_ICONERROR);
-        renderer.reset();
-        glutDestroyWindow(glutGetWindow());
-        return 1;
-    }
-    screen = Screen::Main;
-    PublishMonitoring();
-    monitoringServer.Start();
-    glutDisplayFunc(Display);
-    glutReshapeFunc(Resize);
-    glutKeyboardFunc(KeyDown);
-    glutKeyboardUpFunc(KeyUp);
-    glutMouseFunc(Mouse);
-    glutMouseWheelFunc(MouseWheel);
-    glutPassiveMotionFunc(MouseMove);
-    glutMotionFunc(MouseMove);
-    glutCloseFunc(Close);
-    glutIgnoreKeyRepeat(1);
-    previous = std::chrono::steady_clock::now();
-    glutTimerFunc(16, Tick, 0);
-    glutMainLoop();
+    // Destroy GL resources while the context is still current.
+    Close();
     Profiler::Get().Shutdown();
-    monitoringServer.Stop();
-    return 0;
+    if (gameWindow)
+        glfwDestroyWindow(gameWindow);
+    glfwTerminate();
+    return ready ? 0 : 1;
 }

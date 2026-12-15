@@ -265,13 +265,9 @@ bool BookmarkHit(Vec2 p, float x, float y)
     return dx >= 0 && dx <= 28 && dy >= 0 && dy <= 74 - 12 * (1 - std::abs(dx - 14) / 14);
 }
 
-void Bookmark(Renderer& r, float x, float y, bool hover, bool debug = false)
+void Bookmark(Renderer& r, float x, float y, bool hover)
 {
     Color red = hover ? Color(0.91f, 0.18f, 0.18f) : Color(0.72f, 0.08f, 0.10f);
-    if (debug)
-    {
-        red = hover ? Color(0.25f, 0.59f, 0.95f) : Color(0.10f, 0.34f, 0.73f);
-    }
     r.Rect(x, y, 28, 62, red);
     r.Triangle({x, y + 62}, {x + 14, y + 62}, {x, y + 74}, red);
     r.Triangle({x + 14, y + 62}, {x + 28, y + 62}, {x + 28, y + 74}, red);
@@ -315,10 +311,6 @@ void Page(Renderer& r, int chapter, bool hover)
     if (Journey().Visited(chapter + 1) && Journey().activeRegion == chapter + 1)
     {
         Bookmark(r, 304, 0, hover);
-    }
-    else if (DebugChapterBookmarks)
-    {
-        Bookmark(r, 304, 0, hover, true);
     }
     r.Text(180, 461, std::to_wstring(chapter + 1), {0.52f, 0.45f, 0.32f}, 0.8f, true);
 }
@@ -413,11 +405,10 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
     Vec2 p = Layout(width, height).Local(x, y);
     if (!m_Open)
     {
-        if (((Journey().Visited(1) && Journey().activeRegion == 0) || DebugChapterBookmarks) &&
+        if ((Journey().Visited(1) && Journey().activeRegion == 0) &&
             BookmarkHit(p, 344, Top + CoverBookmarkY))
         {
-            return Journey().Visited(1) && Journey().activeRegion == 0 ? Action::Resume
-                                                                       : Action::DebugWilderness;
+            return Action::Resume;
         }
         if (Inside(p, 430, Top + 431, 150, 34))
         {
@@ -425,7 +416,7 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
         }
         if (Inside(p, 320, Top, PageWidth, PageHeight))
         {
-            if (!Journey().Visited(1) && !DebugChapterBookmarks)
+            if (!Journey().Visited(1))
             {
                 m_EnterFirstChapter = true;
                 m_OpenHold = 0;
@@ -450,11 +441,6 @@ BookMenu::Action BookMenu::Click(int x, int y, int width, int height)
                 BookmarkHit(p, Spine - PageWidth + side * PageWidth + 304, Top))
             {
                 return Action::Resume;
-            }
-            if (DebugChapterBookmarks &&
-                BookmarkHit(p, Spine - PageWidth + side * PageWidth + 304, Top))
-            {
-                return static_cast<Action>(static_cast<int>(Action::Chapter1) + chapter - 1);
             }
         }
     }
@@ -507,13 +493,12 @@ void BookMenu::Draw(Renderer& r, int width, int height, int mouseX, int mouseY) 
         Cover(r,
               Inside(mouse, 320, Top, PageWidth, PageHeight),
               Inside(mouse, 430, Top + 431, 150, 34));
-        if (((Journey().Visited(1) && Journey().activeRegion == 0) || DebugChapterBookmarks))
+        if ((Journey().Visited(1) && Journey().activeRegion == 0))
         {
             Bookmark(r,
                      24,
                      CoverBookmarkY,
-                     still && BookmarkHit(mouse, 344, Top + CoverBookmarkY),
-                     (!Journey().Visited(1) || Journey().activeRegion != 0));
+                     still && BookmarkHit(mouse, 344, Top + CoverBookmarkY));
         }
     }
     else if (coverMotion)
@@ -525,13 +510,12 @@ void BookMenu::Draw(Renderer& r, int width, int height, int mouseX, int mouseY) 
         {
             layout.Apply(r, spine, Top, cosine, -lift);
             Cover(r, false, false);
-            if (((Journey().Visited(1) && Journey().activeRegion == 0) || DebugChapterBookmarks))
+            if ((Journey().Visited(1) && Journey().activeRegion == 0))
             {
                 Bookmark(r,
                          24,
                          CoverBookmarkY,
-                         false,
-                         (!Journey().Visited(1) || Journey().activeRegion != 0));
+                         false);
             }
         }
         else
