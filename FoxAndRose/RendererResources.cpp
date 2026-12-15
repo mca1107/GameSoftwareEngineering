@@ -214,7 +214,7 @@ bool Renderer::ResourceMesh(const std::string& name,
             glUniform1i(m_Textured, 0);
             glUniform1f(glGetUniformLocation(m_Program, "u_Time"), m_Time);
             glBindVertexArray(projection.vao);
-            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(projection.vertices.size()));
+            DrawTriangles(static_cast<GLsizei>(projection.vertices.size()), false);
             glUniform2f(m_ModelOrigin, 0, 0);
             glUniform4f(m_ModelTint, 1, 1, 1, 1);
             glBindVertexArray(m_VAO);

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "Renderer.h"
 #include "AssetCache.h"
 #include <cmath>
@@ -7,6 +8,7 @@
 
 void Renderer::CreateModels()
 {
+    ProfileScope profileScope(ProfileMetric::RendererModels);
     constexpr unsigned BaseModelVersion = 6;
     // Cache local vertices, so primitive tessellation happens only on a cache miss.
     for (int index = 0; index < static_cast<int>(Model::Count); ++index)
@@ -294,6 +296,7 @@ void Renderer::DrawModelCentered(Model model, Vec2 center, float scale, float an
 
 void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, float opacity)
 {
+    ProfileScope profileScope(ProfileMetric::RendererModelDraw);
     if (model == Model::Merchant &&
         ResourceMesh("Merchant/Idle/" + std::to_string(int(m_Time * 4) % 8),
                      origin,
@@ -306,6 +309,7 @@ void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, flo
     {
         return;
     }
+
     const char* resource = model == Model::Rose       ? "Cat/Idle/0"
                            : model == Model::Creature ? "Ape/Death/7"
                            : model == Model::Crate    ? "Crate"

@@ -1,0 +1,88 @@
+Renderer 역할 및 지속 프로파일링 안내
+적용 브랜치: iss01_actor_scene_render
+여우 모델링 변경은 main에 유지한다.
+
+1. 역할 제안
+Actor
+- 개별 논리 오브젝트의 위치, 활성/표시 상태, 행동과 시각 구성.
+- 게임 상태에 따른 모델/애니메이션 선택과 그리기 요청.
+
+SceneGraph
+- Actor 소유권과 수명, 부모·자식 관계, 위치/활성/표시 상속.
+- 갱신 순회와 레이어별 그리기 후보 수집.
+
+Renderer
+- 카메라 투영, 화면 범위 판단, 2.5D 가림 정렬과 렌더 패스 구성.
+- 도형/스프라이트/모델 요청을 배치로 묶고 GPU에 제출.
+- 셰이더, 텍스처, 아틀라스, 버퍼, 프레임버퍼의 생성·갱신·해제.
+- 그림자/후처리/UI 패스와 OpenGL 상태 제어.
+- 실제 GPU 제출 횟수·업로드량·GPU 시간 측정.
+- 퀘스트/전투 상태나 Actor 수명 결정은 담당하지 않음.
+
+현재 구현
+- Renderer::ProjectWorld가 공통 쿼터뷰 투영을 담당한다. 챕터는 카메라/배율만 전달한다.
+- Renderer::DrawScene가 SceneGraph에서 후보를 모아 컬링과 정렬을 수행한다.
+- Actor::Footprint는 모델의 바닥 범위와 높이, 가림 여부를 제공한다.
+- 챕터 1은 기존 바닥 범위 기반 가림 그래프 및 결정적인 순환 대체 순서를 유지한다.
+- 챕터 2는 기존 깊이 정렬 및 개별 Actor 그림자를 유지한다.
+- 지형/그림자/목적지 → 월드 → 효과 → 후처리 → HUD/Overlay 순서를 Renderer가 관리한다.
+- GPU 자원과 도형/모델/텍스트 배치는 기존 Renderer 내부 구현을 계속 사용한다.
+- 챕터는 게임 상태, 카메라 추적, 모델 구성과 세부 지형 생성을 담당한다.
+  지형 내부의 타일 단위 최적화는 지형 Actor 콜백에 남아 있다.
+- 새 glDrawElements/instancing 경로도 드로우 계측 경계를 거쳐야 한다.
+- Actor::Draw 횟수와 실제 GPU draw call은 서로 다른 지표다.
+
+2. 기본 사용
+게임 실행 콘솔에는 매 프레임 두 항목만 표시한다.
+예: Draw calls: 42 | FPS: 60.0
+- Draw calls: 해당 표시 프레임의 실제 OpenGL 드로우 호출 수. UI/그림자/후처리 포함.
+- FPS: 연속 Display 시작 간격(ms)에 대해 1000 / 간격으로 계산한 순간 FPS.
+  첫 프레임은 이전 간격이 없으므로 --로 표시한다.
+파일과 로그 디렉터리는 생성하지 않는다. 출력은 별도 스레드에서 처리한다.
+콘솔 출력이 느리면 256건 큐를 초과하는 기록은 생략한다.
+FAR_PROFILE=0으로 계측과 출력을 끌 수 있다.
+
+3. 상세 계측
+CPU/GPU 시간 등의 기존 내부 계측 API는 유지하지만 콘솔에는 출력하지 않는다.
+기존 JSONL 상세 로그 형식과 분석 도구는 현재 두 항목 콘솔 출력에 적용되지 않는다.
+
+4. 현재 계측 범위
+- 앱 Tick, SceneGraph 갱신/수집, Actor 방문/그리기 횟수
+- 챕터별 갱신/렌더/지형/HUD, 메뉴와 인벤토리
+- 챕터 1 크리처 AI, 충돌/시야 검사, 후보/표시/컬링 수
+- Renderer 가림 정렬 시간(renderer_occlusion), 비교 쌍/그래프 간선/순환 시 대체 순서 사용 횟수
+- 챕터 2 AI/투사체, 충돌/시야 검사, 길찾기/맵 생성, 그리기 정렬
+- Renderer 제출/모델/캐릭터/텍스트 래스터화/줄바꿈/후처리 시간
+- 아틀라스/모델/렌더 타깃 생성, 캐시 읽기/쓰기 시간과 성공 바이트/히트/미스
+- 실제 draw_calls, geometry_draw_calls, post_process_draw_calls, submitted_vertices
+- buffer_upload_bytes, texture_upload_bytes, texture_bind_calls, framebuffer_bind_calls
+- render_target_allocation_bytes: 생성 요청된 RGBA16F 타깃 크기의 추정 합계. 실제 GPU 상주량이 아님.
+- flush_calls, text_cache_hits/misses
+- 프레임별 비동기 GPU 경과 시간, 프로세스 메모리
+
+draw_calls는 실제 glDrawArrays 실행 위치에서 센다. UI·텍스트·그림자·후처리도 포함한다.
+glClear, 버퍼 업로드, 텍스처 바인딩, 쿼리는 드로우 횟수에 넣지 않는다.
+bind 지표는 바인딩 API 호출 수이며 실제 상태가 바뀐 횟수는 아니다.
+이 계측이 미래 코드의 모든 병목을 자동 발견하는 것은 아니다.
+새 구간은 아래 API로 추가하고, GPU 점유율·드라이버 내부·스레드 스케줄링의 세부 분석이
+필요하면 별도의 시스템/GPU 프로파일러 결과와 함께 해석한다.
+
+5. 새로운 구간 추가
+Profiler.h의 ProfileMetric / ProfileCounter와 Profiler.cpp의 이름 배열에 같은 순서로 등록.
+영문 snake_case 고정 이름을 쓰고 시간은 ms, 데이터량은 bytes로 표현.
+enum과 이름 개수는 static_assert로 검증한다.
+
+{
+    ProfileScope scope(ProfileMetric::Chapter2Pathfinding);
+    // 측정할 코드
+}
+Profiler::Get().Count(ProfileCounter::WorldCandidates, count);
+
+현재 집계 API는 게임/렌더 메인 스레드 전용이다. 로깅 스레드만 파일에 접근한다.
+새 작업 스레드를 도입하면 작업 스레드별 수집 버퍼/병합부터 구현한다.
+개별 삼각형처럼 매우 빈번한 코드에는 타이머 대신 상위 구간 시간과 횟수를 우선 사용한다.
+
+6. 확인
+Profiler.cpp의 정적 구문·타입 검사와 포맷 검사를 수행한다.
+빌드와 실행 결과 확인은 사용자가 수행한다.
+실행 콘솔에서 Draw calls와 FPS만 표시되는지 확인한다.

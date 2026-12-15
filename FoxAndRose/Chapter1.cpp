@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "Profiler.h"
 #include "GuideIcons.h"
 #include "Chapter1.h"
 #include "Chapter1Models.h"
@@ -203,6 +204,7 @@ void Chapter1::Building(float x, float y, float w, float d)
 
 Chapter1::Chapter1()
 {
+    InitializeScene();
     const Color concrete{0.36f, 0.40f, 0.34f};
     const Color crates{0.43f, 0.34f, 0.23f};
     // Solid footprints represent buildings with no accessible interior.
@@ -301,9 +303,10 @@ Chapter1::Chapter1()
     for (const Box& box : m_Boxes)
     {
         if (box.kind == 14)
-            m_WeaponRack = {box.x + box.w * 0.5f, box.y + box.d * 0.5f};
+            m_WeaponRack = {box.WorldPosition().x + box.w * 0.5f,
+                            box.WorldPosition().y + box.d * 0.5f};
         if (box.kind == 20)
-            m_Gate = {box.x + box.w * 0.5f, box.y + box.d * 0.5f};
+            m_Gate = {box.WorldPosition().x + box.w * 0.5f, box.WorldPosition().y + box.d * 0.5f};
     }
     BuildEnclosures();
     // Reuse wilderness tree meshes, with reproducible scattered positions and species.
@@ -336,13 +339,14 @@ Chapter1::Chapter1()
         Plant plant{x, y, plantSize};
         if (!nearTarget && !pen && (!corridor || i % 7 == 0) && PlantClear(plant))
         {
-            m_Plants.push_back(plant);
+            m_Plants.push_back(std::move(plant));
         }
     }
 }
 
 bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1Collision);
     if (p.x < 1 || p.y < 1 || p.x > 41 || p.y > 39)
         return true;
     if (!enclosedActor && ReturnBlocked(p))
@@ -369,12 +373,10 @@ bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
             return true;
     for (const Box& b : m_Boxes)
     {
-        if (b.kind == 20 && m_BarricadeBroken)
+        if (!b.IsActive() || !b.solid || (b.kind == 20 && m_BarricadeBroken))
             continue;
-        if (!b.solid)
-            continue;
-        float nearX = (std::max)(b.x, (std::min)(p.x, b.x + b.w));
-        float nearY = (std::max)(b.y, (std::min)(p.y, b.y + b.d));
+        float nearX = (std::max)(b.WorldPosition().x, (std::min)(p.x, b.WorldPosition().x + b.w));
+        float nearY = (std::max)(b.WorldPosition().y, (std::min)(p.y, b.WorldPosition().y + b.d));
         float dx = p.x - nearX, dy = p.y - nearY;
         if (dx * dx + dy * dy < radius * radius)
             return true;
@@ -384,16 +386,17 @@ bool Chapter1::Blocked(Vec2 p, float radius, bool enclosedActor) const
 
 bool Chapter1::ClearLine(Vec2 from, Vec2 to, int ignoreKind) const
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1LineOfSight);
     // Exact segment/AABB slab intersection prevents interaction through even thin walls.
     for (const Box& box : m_Boxes)
     {
-        if (box.kind == ignoreKind || (box.kind == 20 && m_BarricadeBroken))
-            continue;
-        if (!box.solid)
+        if (!box.IsActive() || !box.solid || box.kind == ignoreKind ||
+            (box.kind == 20 && m_BarricadeBroken))
             continue;
         float low = 0, high = 1;
         const float origin[] = {from.x, from.y}, delta[] = {to.x - from.x, to.y - from.y};
-        const float minimum[] = {box.x, box.y}, maximum[] = {box.x + box.w, box.y + box.d};
+        const float minimum[] = {box.WorldPosition().x, box.WorldPosition().y},
+                    maximum[] = {box.WorldPosition().x + box.w, box.WorldPosition().y + box.d};
         bool intersects = true;
         for (int axis = 0; axis < 2; ++axis)
         {
@@ -435,6 +438,7 @@ void Chapter1::Notify(const std::wstring& message)
 
 void Chapter1::Update(float dt, const bool* keys)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1Update);
     if (Journey().axeEquipped)
     {
         m_EquipHintActive = false;
@@ -444,6 +448,10 @@ void Chapter1::Update(float dt, const bool* keys)
              WithinTargetRange(5))
     {
         m_EquipHintActive = true;
+    }
+    if (!m_Scene.Root().IsActive())
+    {
+        return;
     }
     m_Time += dt;
     if (m_EntranceTime < 1.2f)
@@ -496,7 +504,7 @@ void Chapter1::Update(float dt, const bool* keys)
     if (DialogueActive())
     {
         // These are the separate, living observation-room creatures.
-        UpdateCreatures(dt);
+        m_Scene.Update(dt);
         UpdateCamera(dt);
         return;
     }
@@ -506,7 +514,7 @@ void Chapter1::Update(float dt, const bool* keys)
     // Inverse of screen x=(worldX-worldY), y=(worldX+worldY)/2.
     float dx = sx + 2 * sy, dy = -sx + 2 * sy;
     float length = std::sqrt(dx * dx + dy * dy);
-    if (length > 0)
+    if (m_PlayerActor.IsActive() && length > 0)
     {
         dx = dx / length * (2.5f / GroundScale) * dt;
         dy = dy / length * (2.5f / GroundScale) * dt;
@@ -558,7 +566,7 @@ void Chapter1::Update(float dt, const bool* keys)
             m_Facing = std::abs(sy) > std::abs(sx) ? (sy < 0 ? 3 : 0) : (sx < 0 ? 1 : 2);
         }
     }
-    UpdateCreatures(dt);
+    m_Scene.Update(dt);
     UpdateStory(dt);
     UpdateCamera(dt);
 }
@@ -585,7 +593,7 @@ void Chapter1::UpdateCamera(float dt)
 
 bool Chapter1::PlantClear(const Plant& plant) const
 {
-    const Vec2 p{plant.x, plant.y};
+    const Vec2 p{plant.WorldPosition().x, plant.WorldPosition().y};
     // Include the entire leaf canopy, not just its root or the player collider.
     const float radius = plant.size / GroundScale + 0.15f;
     if (p.x + radius > Chapter1BaseFloor.x &&
@@ -597,8 +605,8 @@ bool Chapter1::PlantClear(const Plant& plant) const
     }
     for (const Box& b : m_Boxes)
     {
-        if (p.x + radius >= b.x && p.x - radius <= b.x + b.w && p.y + radius >= b.y &&
-            p.y - radius <= b.y + b.d)
+        if (p.x + radius >= b.WorldPosition().x && p.x - radius <= b.WorldPosition().x + b.w &&
+            p.y + radius >= b.WorldPosition().y && p.y - radius <= b.WorldPosition().y + b.d)
         {
             return false;
         }
@@ -618,11 +626,10 @@ void Chapter1::DrawBaseFloor(Renderer& r)
 
 Vec2 Chapter1::Project(float x, float y, float z) const
 {
-    x = (x - m_Camera.x) * GroundScale;
-    y = (y - m_Camera.y) * GroundScale;
-    const float screenX = m_Width * 0.5f + (x - y) * m_Scale;
-    return {m_WorldDrawing ? screenX : m_Width - screenX,
-            m_Height * 0.53f + (x + y) * m_Scale * 0.5f - z * m_Scale};
+    Vec2 p = Renderer::ProjectWorld({m_Camera, m_Width, m_Height, m_Scale, GroundScale}, {x, y}, z);
+    if (!m_WorldDrawing)
+        p.x = m_Width - p.x;
+    return p;
 }
 
 void Chapter1::Ground(Renderer& r, float x, float y, float w, float d, Color c)
@@ -633,18 +640,26 @@ void Chapter1::Ground(Renderer& r, float x, float y, float w, float d, Color c)
 
 void Chapter1::DrawBox(Renderer& r, const Box& original)
 {
-    Box b = original;
+    const Vec2 origin = original.WorldPosition();
+    Box b(origin.x,
+          origin.y,
+          original.w,
+          original.d,
+          original.h,
+          original.color,
+          original.solid,
+          original.kind);
     if (b.kind == 0 || b.kind == 8)
     {
-        float weather = 0.94f + 0.06f * std::sin(b.x * 2.7f + b.y * 1.9f);
+        float weather = 0.94f + 0.06f * std::sin(origin.x * 2.7f + origin.y * 1.9f);
         b.color = Shade(b.color, weather);
     }
     auto projectBox = [&](float x, float y, float height = 0.0f)
     {
         if (b.kind == 9)
         {
-            float angle = std::sin(b.x * 3.1f + b.y * 1.7f) * 0.055f;
-            float cx = b.x + b.w * 0.5f, cy = b.y + b.d * 0.5f;
+            float angle = std::sin(origin.x * 3.1f + origin.y * 1.7f) * 0.055f;
+            float cx = origin.x + b.w * 0.5f, cy = origin.y + b.d * 0.5f;
             float dx = (x - cx) * 0.92f, dy = (y - cy) * 0.92f;
             x = cx + dx * std::cos(angle) - dy * std::sin(angle);
             y = cy + dx * std::sin(angle) + dy * std::cos(angle);
@@ -654,20 +669,20 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     if (b.kind == 18 || b.kind == 19)
     {
         r.ResourceMesh(b.kind == 18 ? "Pine" : "RoundTree",
-                       Project(b.x, b.y),
+                       Project(origin.x, origin.y),
                        b.w * GroundScale * m_Scale,
                        b.d * GroundScale * m_Scale,
                        b.h * m_Scale);
         return;
     }
     float z = b.kind == 2 ? 3.1f : 0;
-    Vec2 center = projectBox(b.x + b.w * 0.5f, b.y + b.d * 0.5f);
+    Vec2 center = projectBox(origin.x + b.w * 0.5f, origin.y + b.d * 0.5f);
     if (center.x < -600 || center.x > m_Width + 600 || center.y < -600 || center.y > m_Height + 600)
         return;
-    const unsigned variant = static_cast<unsigned>(b.x * 11 + b.y * 7) % 3;
+    const unsigned variant = static_cast<unsigned>(origin.x * 11 + origin.y * 7) % 3;
     if (b.kind == 20 && m_BarricadeBroken)
     {
-        Vec2 debris = Project(b.x + b.w, b.y + b.d * 0.5f);
+        Vec2 debris = Project(origin.x + b.w, origin.y + b.d * 0.5f);
         for (int i = 0; i < 5; ++i)
             r.Line({debris.x - 18 + i * 7, debris.y - 4 + (i % 2) * 5},
                    {debris.x - 4 + i * 7, debris.y + 8 - (i % 3) * 4},
@@ -692,7 +707,7 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
             for (int layer = 0; layer < layers; ++layer)
             {
                 drawn = r.ResourceMesh(resource,
-                                       Project(b.x, b.y, layer * modelHeight),
+                                       Project(origin.x, origin.y, layer * modelHeight),
                                        model->w * scale * GroundScale * m_Scale,
                                        model->d * scale * GroundScale * m_Scale,
                                        modelHeight * m_Scale) ||
@@ -713,14 +728,15 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
         }
     }
     if (resource && r.ResourceMesh(resource,
-                                   Project(b.x, b.y, z),
+                                   Project(origin.x, origin.y, z),
                                    b.w * GroundScale * m_Scale,
                                    b.d * GroundScale * m_Scale,
                                    b.h * m_Scale))
     {
         if (b.kind == 12)
         {
-            Vec2 fire = Project(b.x + b.w * 0.5f, b.y + b.d * 0.5f, 0.15f);
+            Vec2 fire =
+                Project(b.WorldPosition().x + b.w * 0.5f, b.WorldPosition().y + b.d * 0.5f, 0.15f);
             const float scale = m_Scale / 30;
             r.Surface({fire.x - 13 * scale, fire.y - 32 * scale},
                       {fire.x + 13 * scale, fire.y - 32 * scale},
@@ -737,19 +753,19 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     {
         // See-through welded mesh, with continuous collision along all four sides.
         bool horizontal = b.w > b.d;
-        float ex = b.x + (horizontal ? b.w : 0), ey = b.y + (horizontal ? 0 : b.d);
+        float ex = origin.x + (horizontal ? b.w : 0), ey = origin.y + (horizontal ? 0 : b.d);
         Color steel{0.38f, 0.48f, 0.46f, 0.9f};
-        r.Line(projectBox(b.x, b.y), projectBox(b.x, b.y, b.h), 3, steel);
+        r.Line(projectBox(origin.x, origin.y), projectBox(origin.x, origin.y, b.h), 3, steel);
         r.Line(projectBox(ex, ey), projectBox(ex, ey, b.h), 3, steel);
         for (int rail = 1; rail <= 3; ++rail)
         {
             float z = rail * b.h / 3;
-            r.Line(projectBox(b.x, b.y, z), projectBox(ex, ey, z), 1.5f, steel);
+            r.Line(projectBox(origin.x, origin.y, z), projectBox(ex, ey, z), 1.5f, steel);
         }
         for (int wire = 1; wire < 5; ++wire)
         {
             float t = wire / 5.0f;
-            float x = b.x + (ex - b.x) * t, y = b.y + (ey - b.y) * t;
+            float x = origin.x + (ex - origin.x) * t, y = origin.y + (ey - origin.y) * t;
             r.Line(
                 projectBox(x, y, 0.08f), projectBox(x, y, b.h), 0.7f, {0.57f, 0.66f, 0.61f, 0.5f});
         }
@@ -758,17 +774,17 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     if (b.kind >= 10 && b.kind <= 14)
     {
         Color wood{0.32f, 0.24f, 0.16f};
-        float right = b.x + b.w, front = b.y + b.d;
+        float right = origin.x + b.w, front = origin.y + b.d;
         if (b.kind == 12)
         {
             for (int i = 0; i < 8; ++i)
             {
                 float angle = i * 0.785398f;
-                Vec2 stone = projectBox(b.x + b.w * 0.5f + std::cos(angle) * 0.42f,
-                                        b.y + b.d * 0.5f + std::sin(angle) * 0.42f);
+                Vec2 stone = projectBox(origin.x + b.w * 0.5f + std::cos(angle) * 0.42f,
+                                        origin.y + b.d * 0.5f + std::sin(angle) * 0.42f);
                 r.Ellipse(stone, 5, 3, {0.32f, 0.33f, 0.29f});
             }
-            Vec2 fire = projectBox(b.x + b.w * 0.5f, b.y + b.d * 0.5f);
+            Vec2 fire = projectBox(origin.x + b.w * 0.5f, origin.y + b.d * 0.5f);
             r.Line({fire.x - 9, fire.y + 2}, {fire.x + 8, fire.y - 2}, 4, wood);
             r.Surface({fire.x - 13, fire.y - 32},
                       {fire.x + 13, fire.y - 32},
@@ -784,14 +800,14 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
             for (int i = 0; i < 4; ++i)
             {
                 float t = i / 3.0f;
-                float x = b.x + b.w * t, y = b.y + b.d * t;
+                float x = origin.x + b.w * t, y = origin.y + b.d * t;
                 r.Line(projectBox(x, y),
                        projectBox(x + 0.08f, y, b.h + (i % 2) * 0.15f),
                        5,
                        i % 2 == 0 ? wood : Color(0.32f, 0.38f, 0.37f));
             }
-            r.Line(projectBox(b.x, b.y, 0.3f), projectBox(right, front, b.h), 6, wood);
-            r.Line(projectBox(b.x, b.y, b.h * 0.75f),
+            r.Line(projectBox(origin.x, origin.y, 0.3f), projectBox(right, front, b.h), 6, wood);
+            r.Line(projectBox(origin.x, origin.y, b.h * 0.75f),
                    projectBox(right, front, 0.45f),
                    4,
                    {0.39f, 0.44f, 0.41f});
@@ -800,8 +816,8 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
         {
             for (int i = 0; i < 4; ++i)
             {
-                Vec2 base = projectBox(b.x + i * 0.25f, front);
-                Vec2 tip = projectBox(b.x + i * 0.25f + 0.25f, b.y, 0.8f + i * 0.08f);
+                Vec2 base = projectBox(origin.x + i * 0.25f, front);
+                Vec2 tip = projectBox(origin.x + i * 0.25f + 0.25f, origin.y, 0.8f + i * 0.08f);
                 r.Line(base, tip, 3, wood);
                 r.Line({tip.x - 5, tip.y}, {tip.x + 5, tip.y - 2}, 4, {0.44f, 0.48f, 0.46f});
             }
@@ -809,53 +825,64 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
         else
         {
             float inset = b.kind == 10 ? 0.16f : 0.0f;
-            for (Vec2 foot : {Vec2{b.x + inset, b.y + inset},
-                              Vec2{right - inset, b.y + inset},
+            for (Vec2 foot : {Vec2{origin.x + inset, origin.y + inset},
+                              Vec2{right - inset, origin.y + inset},
                               Vec2{right - inset, front - inset},
-                              Vec2{b.x + inset, front - inset}})
+                              Vec2{origin.x + inset, front - inset}})
             {
                 r.Line(projectBox(foot.x, foot.y), projectBox(foot.x, foot.y, b.h), 4, wood);
             }
-            r.Surface(projectBox(b.x, b.y, b.h),
-                      projectBox(right, b.y, b.h),
+            r.Surface(projectBox(origin.x, origin.y, b.h),
+                      projectBox(right, origin.y, b.h),
                       projectBox(right, front, b.h),
-                      projectBox(b.x, front, b.h),
+                      projectBox(origin.x, front, b.h),
                       wood,
                       4,
                       b.w,
                       b.d);
             if (b.kind == 10)
             {
-                r.Surface(projectBox(b.x + 0.1f, b.y + 0.1f, b.h + 0.08f),
-                          projectBox(right - 0.1f, b.y + 0.1f, b.h + 0.08f),
+                r.Surface(projectBox(origin.x + 0.1f, origin.y + 0.1f, b.h + 0.08f),
+                          projectBox(right - 0.1f, origin.y + 0.1f, b.h + 0.08f),
                           projectBox(right - 0.1f, front - 0.1f, b.h + 0.08f),
-                          projectBox(b.x + 0.1f, front - 0.1f, b.h + 0.08f),
+                          projectBox(origin.x + 0.1f, front - 0.1f, b.h + 0.08f),
                           {0.40f, 0.45f, 0.32f},
                           5,
                           2,
                           1);
-                Vec2 pillow = projectBox(b.x + 0.4f, b.y + b.d * 0.5f, b.h + 0.14f);
+                Vec2 pillow = projectBox(origin.x + 0.4f, origin.y + b.d * 0.5f, b.h + 0.14f);
                 r.Ellipse(pillow, 10, 5, {0.65f, 0.61f, 0.47f});
             }
             else if (b.w < 1)
             {
-                r.Line(projectBox(b.x, b.y, b.h), projectBox(b.x, b.y, b.h + 0.5f), 4, wood);
-                r.Line(projectBox(right, b.y, b.h), projectBox(right, b.y, b.h + 0.5f), 4, wood);
-                r.Line(
-                    projectBox(b.x, b.y, b.h + 0.5f), projectBox(right, b.y, b.h + 0.5f), 5, wood);
+                r.Line(projectBox(origin.x, origin.y, b.h),
+                       projectBox(origin.x, origin.y, b.h + 0.5f),
+                       4,
+                       wood);
+                r.Line(projectBox(right, origin.y, b.h),
+                       projectBox(right, origin.y, b.h + 0.5f),
+                       4,
+                       wood);
+                r.Line(projectBox(origin.x, origin.y, b.h + 0.5f),
+                       projectBox(right, origin.y, b.h + 0.5f),
+                       5,
+                       wood);
             }
             else
             {
-                Vec2 cup = projectBox(b.x + 0.5f, b.y + 0.5f, b.h);
+                Vec2 cup = projectBox(origin.x + 0.5f, origin.y + 0.5f, b.h);
                 r.Rect(cup.x, cup.y - 6, 5, 6, {0.55f, 0.53f, 0.42f});
             }
         }
         return;
     }
-    Vec2 a = projectBox(b.x, b.y, z), bb = projectBox(b.x + b.w, b.y, z);
-    Vec2 c = projectBox(b.x + b.w, b.y + b.d, z), d = projectBox(b.x, b.y + b.d, z);
-    Vec2 at = projectBox(b.x, b.y, z + b.h), bt = projectBox(b.x + b.w, b.y, z + b.h);
-    Vec2 ct = projectBox(b.x + b.w, b.y + b.d, z + b.h), dt = projectBox(b.x, b.y + b.d, z + b.h);
+    Vec2 a = projectBox(origin.x, origin.y, z), bb = projectBox(origin.x + b.w, origin.y, z);
+    Vec2 c = projectBox(origin.x + b.w, origin.y + b.d, z),
+         d = projectBox(origin.x, origin.y + b.d, z);
+    Vec2 at = projectBox(origin.x, origin.y, z + b.h),
+         bt = projectBox(origin.x + b.w, origin.y, z + b.h);
+    Vec2 ct = projectBox(origin.x + b.w, origin.y + b.d, z + b.h),
+         dt = projectBox(origin.x, origin.y + b.d, z + b.h);
     int material = b.kind == 4 || b.kind >= 9 ? 4 : (b.kind == 8 ? 1 : (b.kind >= 2 ? 2 : 1));
     r.Surface(bb, c, ct, bt, Shade(b.color, 0.70f), material, b.d, b.h);
     r.Surface(c, d, dt, ct, Shade(b.color, 0.9f), material, b.w, b.h);
@@ -863,10 +890,10 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     if (b.kind == 0 && b.h > 1.8f && b.w > 0.8f && b.d < 0.5f)
     {
         // Broken glazing inset into modular wall panels hints at the former future city.
-        r.Surface(projectBox(b.x + 0.12f, b.y + b.d + 0.01f, 0.85f),
-                  projectBox(b.x + b.w - 0.12f, b.y + b.d + 0.01f, 0.85f),
-                  projectBox(b.x + b.w - 0.12f, b.y + b.d + 0.01f, 1.75f),
-                  projectBox(b.x + 0.12f, b.y + b.d + 0.01f, 1.75f),
+        r.Surface(projectBox(origin.x + 0.12f, origin.y + b.d + 0.01f, 0.85f),
+                  projectBox(origin.x + b.w - 0.12f, origin.y + b.d + 0.01f, 0.85f),
+                  projectBox(origin.x + b.w - 0.12f, origin.y + b.d + 0.01f, 1.75f),
+                  projectBox(origin.x + 0.12f, origin.y + b.d + 0.01f, 1.75f),
                   {0.12f, 0.23f, 0.24f, b.color.a},
                   6,
                   1,
@@ -879,8 +906,8 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
             float length = face == 0 ? b.w : b.d;
             auto wallPoint = [&](float along, float height)
             {
-                return face == 0 ? projectBox(b.x + along, b.y + b.d + 0.01f, height)
-                                 : projectBox(b.x + b.w + 0.01f, b.y + along, height);
+                return face == 0 ? projectBox(origin.x + along, origin.y + b.d + 0.01f, height)
+                                 : projectBox(origin.x + b.w + 0.01f, origin.y + along, height);
             };
             for (float offset = 0.8f; offset < length - 1; offset += 1.9f)
             {
@@ -907,20 +934,20 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     {
         for (float tier = 0.7f; tier < b.h; tier += 0.75f)
         {
-            r.Line(projectBox(b.x, b.y + b.d, tier),
-                   projectBox(b.x + b.w, b.y + b.d, tier),
+            r.Line(projectBox(origin.x, origin.y + b.d, tier),
+                   projectBox(origin.x + b.w, origin.y + b.d, tier),
                    2,
                    {0.19f, 0.19f, 0.14f});
-            r.Line(projectBox(b.x + b.w, b.y, tier),
-                   projectBox(b.x + b.w, b.y + b.d, tier),
+            r.Line(projectBox(origin.x + b.w, origin.y, tier),
+                   projectBox(origin.x + b.w, origin.y + b.d, tier),
                    2,
                    {0.19f, 0.19f, 0.14f});
         }
-        r.Line(projectBox(b.x + 0.1f, b.y + b.d, 0.15f),
-               projectBox(b.x + b.w - 0.1f, b.y + b.d, b.h - 0.1f),
+        r.Line(projectBox(origin.x + 0.1f, origin.y + b.d, 0.15f),
+               projectBox(origin.x + b.w - 0.1f, origin.y + b.d, b.h - 0.1f),
                3,
                {0.57f, 0.45f, 0.29f});
-        Vec2 label = projectBox(b.x + b.w * 0.4f, b.y + b.d + 0.01f, b.h * 0.6f);
+        Vec2 label = projectBox(origin.x + b.w * 0.4f, origin.y + b.d + 0.01f, b.h * 0.6f);
         r.Quad(label,
                {label.x + 7, label.y + 2},
                {label.x + 6, label.y + 7},
@@ -929,19 +956,19 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     }
     if (b.kind == 3)
     {
-        r.Surface(projectBox(b.x + 0.1f, b.y + b.d + 0.01f, 0.7f),
-                  projectBox(b.x + b.w - 0.1f, b.y + b.d + 0.01f, 0.7f),
-                  projectBox(b.x + b.w - 0.1f, b.y + b.d + 0.01f, 1.5f),
-                  projectBox(b.x + 0.1f, b.y + b.d + 0.01f, 1.5f),
+        r.Surface(projectBox(origin.x + 0.1f, origin.y + b.d + 0.01f, 0.7f),
+                  projectBox(origin.x + b.w - 0.1f, origin.y + b.d + 0.01f, 0.7f),
+                  projectBox(origin.x + b.w - 0.1f, origin.y + b.d + 0.01f, 1.5f),
+                  projectBox(origin.x + 0.1f, origin.y + b.d + 0.01f, 1.5f),
                   {0.08f, 0.22f, 0.23f, b.color.a},
                   2,
                   1,
                   1);
-        Vec2 led = projectBox(b.x + 0.3f, b.y + b.d + 0.02f, 1.25f);
+        Vec2 led = projectBox(origin.x + 0.3f, origin.y + b.d + 0.02f, 1.25f);
         r.Line(led, {led.x + 9, led.y + 4}, 2, {0.46f, 1.05f, 0.89f, b.color.a});
         for (int vent = 0; vent < 4; ++vent)
         {
-            Vec2 p = projectBox(b.x + 0.1f, b.y + b.d + 0.02f, 0.2f + vent * 0.1f);
+            Vec2 p = projectBox(origin.x + 0.1f, origin.y + b.d + 0.02f, 0.2f + vent * 0.1f);
             r.Line(p, {p.x + 10, p.y + 5}, 1, {0.1f, 0.14f, 0.14f, b.color.a});
         }
     }
@@ -961,7 +988,7 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
     }
     if (b.kind == 1)
     {
-        Vec2 light = projectBox(b.x, b.y, b.h);
+        Vec2 light = projectBox(origin.x, origin.y, b.h);
         r.Ellipse(light, 18, 18, {1, 0.74f, 0.32f, 0.07f});
         r.Rect(light.x - 3, light.y - 5, 6, 10, {1.9f, 1.4f, 0.65f});
     }
@@ -969,7 +996,7 @@ void Chapter1::DrawBox(Renderer& r, const Box& original)
 
 void Chapter1::DrawPlant(Renderer& r, const Plant& plant)
 {
-    Vec2 p = Project(plant.x, plant.y);
+    Vec2 p = Project(plant.WorldPosition().x, plant.WorldPosition().y);
     if (p.x < -70 || p.x > m_Width + 70 || p.y < -70 || p.y > m_Height + 70)
         return;
     float s = plant.size * m_Scale;
@@ -977,17 +1004,24 @@ void Chapter1::DrawPlant(Renderer& r, const Plant& plant)
     float alpha =
         (p.y > avatar.y && std::abs(p.x - avatar.x) < 24 && p.y - avatar.y < 45) ? 0.25f : 1.0f;
     const float half = plant.size / (2 * GroundScale);
-    if (r.ResourceMesh(
-            "Grass", Project(plant.x - half, plant.y - half), s, s, s, -1, 0, {1, 1, 1, alpha}))
+    if (r.ResourceMesh("Grass",
+                       Project(plant.WorldPosition().x - half, plant.WorldPosition().y - half),
+                       s,
+                       s,
+                       s,
+                       -1,
+                       0,
+                       {1, 1, 1, alpha}))
     {
         return;
     }
     r.Ellipse(p, s * 0.7f, s * 0.22f, {0.04f, 0.1f, 0.06f, 0.18f});
     for (int i = 0; i < 5; ++i)
     {
-        float angle = i * 1.3f + plant.x;
+        float angle = i * 1.3f + plant.WorldPosition().x;
         float dx =
-            std::cos(angle) * s * 0.65f + std::sin(m_Time * 1.4f + plant.x + plant.y) * s * 0.13f;
+            std::cos(angle) * s * 0.65f +
+            std::sin(m_Time * 1.4f + plant.WorldPosition().x + plant.WorldPosition().y) * s * 0.13f;
         float dy = -s * (0.55f + 0.25f * std::sin(angle));
         r.Triangle({p.x - 2, p.y},
                    {p.x + dx, p.y + dy},
@@ -1026,367 +1060,37 @@ void Chapter1::Person(Renderer& r, Vec2 position, bool player)
 
 void Chapter1::Draw(Renderer& r, int width, int height)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1Render);
     m_Width = width;
     m_Height = height;
     m_Scale = 30 * (std::min)(1.35f, (std::max)(0.75f, height / 800.0f));
-    r.Begin(m_Time);
+    m_SpeakerActor.SetVisible(m_SpeakerSpawned);
     m_WorldDrawing = true;
     r.SetWorldMirrored(true);
-    if (m_WarmedScale != m_Scale)
-    {
-        // Prepare static projections during the opening fade, not when leaving the shelter.
-        const Vec2 hidden{-100000, -100000};
-        for (const Box& box : m_Boxes)
-        {
-            for (unsigned variant = 0; variant < (box.kind == 16 ? 3u : 1u); ++variant)
-            {
-                const auto* model = ChapterModel(box.kind, box.w, box.d, variant);
-                if (model)
-                {
-                    const float scale = (std::min)(box.w / model->w, box.d / model->d);
-                    r.ResourceMesh(model->name,
-                                   hidden,
-                                   model->w * scale * GroundScale * m_Scale,
-                                   model->d * scale * GroundScale * m_Scale,
-                                   model->h * scale * GroundScale * m_Scale);
-                }
-                else if (box.kind == 18 || box.kind == 19)
-                    r.ResourceMesh(box.kind == 18 ? "Pine" : "RoundTree",
-                                   hidden,
-                                   box.w * GroundScale * m_Scale,
-                                   box.d * GroundScale * m_Scale,
-                                   box.h * m_Scale);
-                else if (box.kind >= 100)
-                    r.ResourceMesh(Chapter1BaseWalls[box.kind - 100].name,
-                                   hidden,
-                                   box.w * GroundScale * m_Scale,
-                                   box.d * GroundScale * m_Scale,
-                                   box.h * m_Scale);
-            }
-        }
-        for (float size : {0.2f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f})
-            r.ResourceMesh("Grass", hidden, size * m_Scale, size * m_Scale, size * m_Scale);
-        m_WarmedScale = m_Scale;
-    }
+    r.DrawScene(
+        m_Scene, {m_Camera, width, height, m_Scale, GroundScale}, m_Time, SceneOrdering::Footprint);
+}
 
-    // Muted paving, moss seams and floor slabs establish the abandoned garden district.
-    for (int y = -14; y < 54; ++y)
-        for (int x = -14; x < 56; ++x)
-        {
-            Vec2 p = Project(static_cast<float>(x), static_cast<float>(y));
-            if (p.x < -80 || p.x > width + 80 || p.y < -80 || p.y > height + 100)
-                continue;
-            float variation = ((x * 17 + y * 31) % 11) * 0.006f;
-            bool path = (x >= 8 && x <= 10 && y >= 5 && y <= 35) ||
-                        (x >= 8 && x <= 40 && y >= 17 && y <= 19);
-            int debrisSeed = (x * 37 + y * 19 + x * y * 3) % 101;
-            path = (path && debrisSeed % 7 != 0) || (!path && debrisSeed % 19 == 0);
-            Color c = path ? Color(0.34f + variation, 0.37f + variation, 0.31f + variation)
-                           : Color(0.20f + variation, 0.27f + variation, 0.20f + variation);
-            if (x >= 2 && x <= 9 && y >= 30 && y <= 37)
-            {
-                c = {0.39f + variation, 0.36f + variation, 0.27f};
-            }
-            else if (x >= 32 && x <= 39 && y >= 2 && y <= 27)
-            {
-                c = {0.31f + variation, 0.36f + variation, 0.31f};
-            }
-            // Cover the whole tile so clear-color gaps cannot form dark outlines.
-            Ground(r, static_cast<float>(x), static_cast<float>(y), 1, 1, c);
-            if (debrisSeed % 9 == 0)
-            {
-                r.Quad(Project(x + 0.18f, y + 0.25f),
-                       Project(x + 0.7f, y + 0.15f),
-                       Project(x + 0.85f, y + 0.65f),
-                       Project(x + 0.35f, y + 0.8f),
-                       {0.22f, 0.23f, 0.17f, 0.25f});
-            }
-            if (debrisSeed % 11 == 0)
-            {
-                r.Line(Project(x + 0.1f, y + 0.25f),
-                       Project(x + 0.5f, y + 0.6f),
-                       1,
-                       {0.10f, 0.14f, 0.12f});
-                r.Line(Project(x + 0.5f, y + 0.6f),
-                       Project(x + 0.8f, y + 0.55f),
-                       1,
-                       {0.10f, 0.14f, 0.12f});
-            }
-            if (debrisSeed % 13 == 0)
-            {
-                Vec2 scrap = Project(x + 0.6f, y + 0.4f);
-                r.Ellipse(scrap, m_Scale * 0.12f, m_Scale * 0.07f, {0.38f, 0.37f, 0.30f});
-                r.Line(
-                    {scrap.x + 3, scrap.y}, {scrap.x + 8, scrap.y - 3}, 2, {0.48f, 0.40f, 0.29f});
-            }
-        }
-    DrawBaseFloor(r);
-    Vec2 glow = Project(4, 32);
-    DrawShadows(r);
-    DrawObjectiveMarkers(r, false);
-    r.Ellipse(glow, 120, 55, {1, 0.77f, 0.32f, 0.055f});
-
-    // All upright objects share one painter ordering; the background is not a flat mockup.
-    struct Item
-    {
-        float depth;
-        int type, index;
-    };
-
-    std::vector<Item> items;
-    items.reserve(m_Boxes.size() + m_Plants.size() + m_Creatures.size() + 6);
-    for (size_t i = 0; i < m_Boxes.size(); ++i)
-    {
-        const Box& b = m_Boxes[i];
-        items.push_back({b.x + b.y + (b.w + b.d) * 0.5f, 0, static_cast<int>(i)});
-    }
-    for (size_t i = 0; i < m_Plants.size(); ++i)
-        items.push_back({m_Plants[i].x + m_Plants[i].y, 1, static_cast<int>(i)});
-    items.push_back({m_Player.x + m_Player.y, 2, 0});
-    items.push_back({m_Rose.x + m_Rose.y, 7, 0});
-    if (m_SpeakerSpawned)
-    {
-        items.push_back({m_Speaker.x + m_Speaker.y, 8, 0});
-    }
-    items.push_back({m_Storage.x + m_Storage.y, 3, 0});
-    items.push_back({m_Food.x + m_Food.y, 4, 0});
-    items.push_back({m_Supplies.x + m_Supplies.y, 5, 0});
-    for (size_t i = 0; i < m_Creatures.size(); ++i)
-        items.push_back(
-            {m_Creatures[i].position.x + m_Creatures[i].position.y, 6, static_cast<int>(i)});
-    std::stable_sort(items.begin(),
-                     items.end(),
-                     [](const Item& a, const Item& b)
-                     {
-                         return a.depth < b.depth;
-                     });
-
-    // A footprint, not its center, decides whether an actor is behind a building.
-    struct Bounds
-    {
-        float left, top, right, bottom;
-        float screenLeft, screenTop, screenRight, screenBottom;
-    };
-
-    std::vector<Bounds> bounds;
-    bounds.reserve(items.size());
-    for (const Item& item : items)
-    {
-        Vec2 p;
-        if (item.type == 0)
-        {
-            const Box& box = m_Boxes[item.index];
-            Vec2 left = Project(box.x, box.y + box.d);
-            Vec2 right = Project(box.x + box.w, box.y);
-            Vec2 top = Project(box.x, box.y, box.h);
-            Vec2 bottom = Project(box.x + box.w, box.y + box.d);
-            bounds.push_back({box.x,
-                              box.y,
-                              box.x + box.w,
-                              box.y + box.d,
-                              left.x - 6,
-                              top.y - 16,
-                              right.x + 6,
-                              bottom.y + 6});
-            continue;
-        }
-        switch (item.type)
-        {
-        case 1:
-            p = {m_Plants[item.index].x, m_Plants[item.index].y};
-            break;
-        case 2:
-            p = m_Player;
-            break;
-        case 3:
-            p = m_Storage;
-            break;
-        case 4:
-            p = m_Food;
-            break;
-        case 5:
-            p = m_Supplies;
-            break;
-        case 6:
-            p = m_Creatures[item.index].position;
-            break;
-        case 7:
-            p = m_Rose;
-            break;
-        default:
-            p = m_Speaker;
-            break;
-        }
-        Vec2 screen = Project(p.x, p.y);
-        bounds.push_back({p.x,
-                          p.y,
-                          p.x,
-                          p.y,
-                          screen.x - 40 * m_Scale / 30,
-                          screen.y - 100 * m_Scale / 30,
-                          screen.x + 40 * m_Scale / 30,
-                          screen.y + 12});
-    }
-    // Remove offscreen geometry before building the occlusion graph.
-    size_t visibleCount = 0;
-    for (size_t i = 0; i < items.size(); ++i)
-    {
-        const Bounds& b = bounds[i];
-        if (b.screenRight < -64 || b.screenLeft > width + 64 || b.screenBottom < -64 ||
-            b.screenTop > height + 64)
-        {
-            continue;
-        }
-        items[visibleCount] = items[i];
-        bounds[visibleCount] = bounds[i];
-        ++visibleCount;
-    }
-    items.resize(visibleCount);
-    bounds.resize(visibleCount);
-
-    // Sweep screen X: disjoint objects cannot constrain one another.
-    std::vector<size_t> sweep(items.size());
-    std::iota(sweep.begin(), sweep.end(), size_t{0});
-    std::sort(sweep.begin(),
-              sweep.end(),
-              [&](size_t a, size_t b)
-              {
-                  return bounds[a].screenLeft < bounds[b].screenLeft;
-              });
-    std::vector<std::vector<size_t>> after(items.size());
-    std::vector<int> incoming(items.size(), 0);
-    for (size_t u = 0; u < sweep.size(); ++u)
-    {
-        size_t i = sweep[u];
-        const Bounds& a = bounds[i];
-        for (size_t v = u + 1; v < sweep.size(); ++v)
-        {
-            size_t j = sweep[v];
-            const Bounds& b = bounds[j];
-            if (b.screenLeft > a.screenRight)
-            {
-                break;
-            }
-            if ((items[i].type != 0 && items[j].type != 0) || a.screenBottom < b.screenTop ||
-                b.screenBottom < a.screenTop)
-            {
-                continue;
-            }
-            bool aBehind = a.right <= b.left || a.bottom <= b.top;
-            bool bBehind = b.right <= a.left || b.bottom <= a.top;
-            if (aBehind == bBehind)
-            {
-                continue;
-            }
-            size_t first = aBehind ? i : j, second = aBehind ? j : i;
-            after[first].push_back(second);
-            ++incoming[second];
-        }
-    }
-    std::vector<Item> ordered;
-    ordered.reserve(items.size());
-    std::vector<bool> drawn(items.size(), false);
-    std::priority_queue<size_t, std::vector<size_t>, std::greater<size_t>> ready;
-    for (size_t i = 0; i < items.size(); ++i)
-    {
-        if (incoming[i] == 0)
-        {
-            ready.push(i);
-        }
-    }
-    size_t fallback = 0;
-    while (ordered.size() < items.size())
-    {
-        while (!ready.empty() && drawn[ready.top()])
-        {
-            ready.pop();
-        }
-        size_t next;
-        if (!ready.empty())
-        {
-            next = ready.top();
-            ready.pop();
-        }
-        else
-        {
-            // Preserve the original deterministic cycle fallback.
-            while (drawn[fallback])
-            {
-                ++fallback;
-            }
-            next = fallback;
-        }
-        drawn[next] = true;
-        ordered.push_back(items[next]);
-        for (size_t later : after[next])
-        {
-            if (--incoming[later] == 0 && !drawn[later])
-            {
-                ready.push(later);
-            }
-        }
-    }
-    items.swap(ordered);
-    for (const Item& item : items)
-    {
-        if (item.type == 0)
-            DrawBox(r, m_Boxes[item.index]);
-        else if (item.type == 1)
-            DrawPlant(r, m_Plants[item.index]);
-        else if (item.type == 2)
-            Person(r, m_Player, true);
-        else if (item.type == 3)
-            DrawBox(r,
-                    {m_Storage.x - 0.4f,
-                     m_Storage.y - 0.35f,
-                     0.8f,
-                     0.7f,
-                     0.7f,
-                     {0.53f, 0.43f, 0.24f},
-                     false,
-                     4});
-        else if (item.type == 7)
-        {
-            DrawRose(r);
-        }
-        else if (item.type == 8)
-        {
-            DrawSpeaker(r);
-        }
-        else if (item.type == 6)
-            DrawCreature(r, m_Creatures[item.index]);
-        else
-        {
-            const bool food = item.type == 4;
-            Vec2 p = food ? m_Food : m_Supplies;
-            Color crate = food ? Color(0.61f, 0.43f, 0.21f) : Color(0.32f, 0.5f, 0.48f);
-            DrawBox(r, {p.x - 0.4f, p.y - 0.35f, 0.8f, 0.7f, 0.5f, crate, false, 4});
-        }
-    }
+void Chapter1::DrawEffects(Renderer& r)
+{
     // Soft edge shade leaves the central gameplay area readable.
     for (int i = 0; i < 12; ++i)
     {
         float f = static_cast<float>(i);
-        r.Rect(f * 3, 0, 3, static_cast<float>(height), {0.02f, 0.06f, 0.04f, 0.18f - f * 0.012f});
-        r.Rect(width - (f + 1) * 3,
+        r.Rect(
+            f * 3, 0, 3, static_cast<float>(m_Height), {0.02f, 0.06f, 0.04f, 0.18f - f * 0.012f});
+        r.Rect(m_Width - (f + 1) * 3,
                0,
                3,
-               static_cast<float>(height),
+               static_cast<float>(m_Height),
                {0.02f, 0.06f, 0.04f, 0.18f - f * 0.012f});
     }
     DrawAtmosphere(r);
-    r.FinishWorld(m_Time);
-    DrawUI(r);
-    if (m_EntranceTime < 1.2f)
-    {
-        float alpha = 1 - m_EntranceTime / 1.2f;
-        r.Rect(0, 0, static_cast<float>(width), static_cast<float>(height), {0, 0, 0, alpha});
-    }
-    r.Flush();
 }
 
 void Chapter1::DrawUI(Renderer& r)
 {
+    ProfileScope profileScope(ProfileMetric::Chapter1UI);
     r.SetWorldMirrored(false);
     m_WorldDrawing = false;
     if (DrawStoryUI(r) || m_Quest == Quest::NotAccepted)
@@ -1441,4 +1145,243 @@ void Chapter1::DrawUI(Renderer& r)
         DrawKeyIcon(r, {centerX, bottomRowY}, L"S");
         DrawKeyIcon(r, {centerX + 36, bottomRowY}, L"D");
     }
+}
+
+void Chapter1::DrawTerrain(Renderer& r)
+{
+    ProfileScope profileScope(ProfileMetric::Chapter1Terrain);
+    if (m_WarmedScale != m_Scale)
+    {
+        // Prepare static projections during the opening fade, not when leaving the shelter.
+        const Vec2 hidden{-100000, -100000};
+        for (const Box& box : m_Boxes)
+        {
+            for (unsigned variant = 0; variant < (box.kind == 16 ? 3u : 1u); ++variant)
+            {
+                const auto* model = ChapterModel(box.kind, box.w, box.d, variant);
+                if (model)
+                {
+                    const float scale = (std::min)(box.w / model->w, box.d / model->d);
+                    r.ResourceMesh(model->name,
+                                   hidden,
+                                   model->w * scale * GroundScale * m_Scale,
+                                   model->d * scale * GroundScale * m_Scale,
+                                   model->h * scale * GroundScale * m_Scale);
+                }
+                else if (box.kind == 18 || box.kind == 19)
+                    r.ResourceMesh(box.kind == 18 ? "Pine" : "RoundTree",
+                                   hidden,
+                                   box.w * GroundScale * m_Scale,
+                                   box.d * GroundScale * m_Scale,
+                                   box.h * m_Scale);
+                else if (box.kind >= 100)
+                    r.ResourceMesh(Chapter1BaseWalls[box.kind - 100].name,
+                                   hidden,
+                                   box.w * GroundScale * m_Scale,
+                                   box.d * GroundScale * m_Scale,
+                                   box.h * m_Scale);
+            }
+        }
+        for (float size : {0.2f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f})
+            r.ResourceMesh("Grass", hidden, size * m_Scale, size * m_Scale, size * m_Scale);
+        m_WarmedScale = m_Scale;
+    }
+
+    // Muted paving, moss seams and floor slabs establish the abandoned garden district.
+    for (int y = -14; y < 54; ++y)
+        for (int x = -14; x < 56; ++x)
+        {
+            Vec2 p = Project(static_cast<float>(x), static_cast<float>(y));
+            if (p.x < -80 || p.x > m_Width + 80 || p.y < -80 || p.y > m_Height + 100)
+                continue;
+            float variation = ((x * 17 + y * 31) % 11) * 0.006f;
+            bool path = (x >= 8 && x <= 10 && y >= 5 && y <= 35) ||
+                        (x >= 8 && x <= 40 && y >= 17 && y <= 19);
+            int debrisSeed = (x * 37 + y * 19 + x * y * 3) % 101;
+            path = (path && debrisSeed % 7 != 0) || (!path && debrisSeed % 19 == 0);
+            Color c = path ? Color(0.34f + variation, 0.37f + variation, 0.31f + variation)
+                           : Color(0.20f + variation, 0.27f + variation, 0.20f + variation);
+            if (x >= 2 && x <= 9 && y >= 30 && y <= 37)
+            {
+                c = {0.39f + variation, 0.36f + variation, 0.27f};
+            }
+            else if (x >= 32 && x <= 39 && y >= 2 && y <= 27)
+            {
+                c = {0.31f + variation, 0.36f + variation, 0.31f};
+            }
+            // Cover the whole tile so clear-color gaps cannot form dark outlines.
+            Ground(r, static_cast<float>(x), static_cast<float>(y), 1, 1, c);
+            if (debrisSeed % 9 == 0)
+            {
+                r.Quad(Project(x + 0.18f, y + 0.25f),
+                       Project(x + 0.7f, y + 0.15f),
+                       Project(x + 0.85f, y + 0.65f),
+                       Project(x + 0.35f, y + 0.8f),
+                       {0.22f, 0.23f, 0.17f, 0.25f});
+            }
+            if (debrisSeed % 11 == 0)
+            {
+                r.Line(Project(x + 0.1f, y + 0.25f),
+                       Project(x + 0.5f, y + 0.6f),
+                       1,
+                       {0.10f, 0.14f, 0.12f});
+                r.Line(Project(x + 0.5f, y + 0.6f),
+                       Project(x + 0.8f, y + 0.55f),
+                       1,
+                       {0.10f, 0.14f, 0.12f});
+            }
+            if (debrisSeed % 13 == 0)
+            {
+                Vec2 scrap = Project(x + 0.6f, y + 0.4f);
+                r.Ellipse(scrap, m_Scale * 0.12f, m_Scale * 0.07f, {0.38f, 0.37f, 0.30f});
+                r.Line(
+                    {scrap.x + 3, scrap.y}, {scrap.x + 8, scrap.y - 3}, 2, {0.48f, 0.40f, 0.29f});
+            }
+        }
+    DrawBaseFloor(r);
+}
+
+void Chapter1::DrawPlacedObject(Renderer& r, int type)
+{
+    if (type == 2)
+    {
+        Person(r, m_PlayerActor.WorldPosition(), true);
+    }
+    else if (type == 3)
+    {
+        const Vec2 storage = m_StorageActor.WorldPosition();
+        DrawBox(r,
+                {storage.x - 0.4f,
+                 storage.y - 0.35f,
+                 0.8f,
+                 0.7f,
+                 0.7f,
+                 {0.53f, 0.43f, 0.24f},
+                 false,
+                 4});
+    }
+    else
+    {
+        const bool food = type == 4;
+        Vec2 p = food ? m_FoodActor.WorldPosition() : m_SuppliesActor.WorldPosition();
+        Color crate = food ? Color(0.61f, 0.43f, 0.21f) : Color(0.32f, 0.5f, 0.48f);
+        DrawBox(r, {p.x - 0.4f, p.y - 0.35f, 0.8f, 0.7f, 0.5f, crate, false, 4});
+    }
+}
+
+void Chapter1::InitializeScene()
+{
+    Actor& presentation = m_Scene.Root().CreateChild<Actor>("Presentation");
+    auto addPass = [&presentation](const char* name, ActorLayer layer, Actor::DrawFunction draw)
+    {
+        Actor& actor = presentation.CreateChild<Actor>(name);
+        actor.SetDraw(layer, std::move(draw));
+    };
+    addPass("Terrain",
+            ActorLayer::Ground,
+            [this](const Actor&, Renderer& r)
+            {
+                DrawTerrain(r);
+            });
+    addPass("Shadows",
+            ActorLayer::Shadows,
+            [this](const Actor&, Renderer& r)
+            {
+                DrawShadows(r);
+            });
+    addPass("Objectives",
+            ActorLayer::GroundEffects,
+            [this](const Actor&, Renderer& r)
+            {
+                DrawObjectiveMarkers(r, false);
+                r.Ellipse(Project(4, 32), 120, 55, {1, 0.77f, 0.32f, 0.055f});
+            });
+    addPass("Atmosphere",
+            ActorLayer::Effects,
+            [this](const Actor&, Renderer& r)
+            {
+                DrawEffects(r);
+            });
+    addPass("Hud",
+            ActorLayer::Hud,
+            [this](const Actor&, Renderer& r)
+            {
+                DrawUI(r);
+            });
+    addPass("EntranceFade",
+            ActorLayer::Overlay,
+            [this](const Actor&, Renderer& r)
+            {
+                if (m_EntranceTime < 1.2f)
+                {
+                    r.Rect(0,
+                           0,
+                           static_cast<float>(m_Width),
+                           static_cast<float>(m_Height),
+                           {0, 0, 0, 1 - m_EntranceTime / 1.2f});
+                }
+            });
+    m_Boxes.SetInitializer(
+        [this](Box& box)
+        {
+            box.SetDraw(ActorLayer::World,
+                        [this](const Actor& actor, Renderer& r)
+                        {
+                            DrawBox(r, static_cast<const Box&>(actor));
+                        });
+        });
+    m_Plants.SetInitializer(
+        [this](Plant& plant)
+        {
+            plant.SetDraw(ActorLayer::World,
+                          [this](const Actor& actor, Renderer& r)
+                          {
+                              DrawPlant(r, static_cast<const Plant&>(actor));
+                          });
+        });
+    m_Creatures.SetUpdate(
+        [this](Actor&, float dt)
+        {
+            UpdateCreatures(dt);
+        });
+    m_Creatures.SetInitializer(
+        [this](Creature& creature)
+        {
+            creature.SetDraw(ActorLayer::World,
+                             [this](const Actor& actor, Renderer& r)
+                             {
+                                 DrawCreature(r, static_cast<const Creature&>(actor));
+                             });
+        });
+    m_PlayerActor.SetDraw(ActorLayer::World,
+                          [this](const Actor&, Renderer& r)
+                          {
+                              DrawPlacedObject(r, 2);
+                          });
+    m_StorageActor.SetDraw(ActorLayer::World,
+                           [this](const Actor&, Renderer& r)
+                           {
+                               DrawPlacedObject(r, 3);
+                           });
+    m_FoodActor.SetDraw(ActorLayer::World,
+                        [this](const Actor&, Renderer& r)
+                        {
+                            DrawPlacedObject(r, 4);
+                        });
+    m_SuppliesActor.SetDraw(ActorLayer::World,
+                            [this](const Actor&, Renderer& r)
+                            {
+                                DrawPlacedObject(r, 5);
+                            });
+    m_RoseActor.SetDraw(ActorLayer::World,
+                        [this](const Actor&, Renderer& r)
+                        {
+                            DrawRose(r);
+                        });
+    m_SpeakerActor.SetDraw(ActorLayer::World,
+                           [this](const Actor&, Renderer& r)
+                           {
+                               DrawSpeaker(r);
+                           });
+    m_SpeakerActor.SetVisible(false);
 }

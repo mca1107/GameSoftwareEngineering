@@ -9,6 +9,8 @@ but WITHOUT ANY WARRANTY.
 */
 #include "stdafx.h"
 #include "Renderer.h"
+#include "Profiler.h"
+#define FAR_ACTOR_SCENE
 #include "BookMenu.h"
 #include "Chapter1.h"
 #include "Chapter2.h"
@@ -33,6 +35,15 @@ enum class Screen
 };
 Screen screen = Screen::Main;
 BookMenu bookMenu;
+BookMenu::Action pendingBookAction = BookMenu::Action::None;
+SceneGraph applicationScene;
+Actor& menuActor = applicationScene.Root().CreateChild<Actor>("BookMenu");
+Actor& chapter1Actor = applicationScene.Root().CreateChild<Actor>("Chapter1");
+Actor& chapter2Actor = applicationScene.Root().CreateChild<Actor>("Chapter2");
+Actor& inventoryActor = applicationScene.Root().CreateChild<Actor>("Inventory");
+Actor& questActor = applicationScene.Root().CreateChild<Actor>("QuestJournal");
+Actor& pauseActor = applicationScene.Root().CreateChild<Actor>("Pause");
+Actor& wildernessActor = applicationScene.Root().CreateChild<Actor>("Wilderness");
 InventoryViewState inventoryView;
 std::unique_ptr<Renderer> renderer;
 std::unique_ptr<Chapter1> chapter1;
@@ -173,40 +184,67 @@ void FinishChapter1()
     ResetInput();
 }
 
-void Display()
+void ConfigureApplicationScene()
 {
-    if (!renderer)
-    {
-        return;
-    }
-    if (screen == Screen::Main)
-    {
-        bookMenu.Draw(*renderer, width, height, mouseX, mouseY);
-    }
-    else if (sessionStarted)
-    {
-        if (chapter2)
+    menuActor.SetDraw(ActorLayer::World,
+                      [](const Actor&, Renderer& r)
+                      {
+                          bookMenu.Draw(r, width, height, mouseX, mouseY);
+                      });
+    menuActor.SetUpdate(
+        [](Actor&, float dt)
         {
-            chapter2->Draw(*renderer, width, height);
-        }
-        else if (chapter1)
+            if (screen == Screen::Main)
+            {
+                pendingBookAction = bookMenu.Update(dt);
+            }
+        });
+    chapter1Actor.SetDraw(ActorLayer::World,
+                          [](const Actor&, Renderer& r)
+                          {
+                              if (chapter1)
+                              {
+                                  chapter1->Draw(r, width, height);
+                              }
+                          });
+    chapter1Actor.SetUpdate(
+        [](Actor&, float dt)
         {
-            chapter1->Draw(*renderer, width, height);
-        }
-        else
+            if (screen == Screen::Playing && chapter1)
+            {
+                chapter1->Update(dt, keys);
+            }
+        });
+    chapter2Actor.SetDraw(ActorLayer::World,
+                          [](const Actor&, Renderer& r)
+                          {
+                              if (chapter2)
+                              {
+                                  chapter2->Draw(r, width, height);
+                              }
+                          });
+    chapter2Actor.SetUpdate(
+        [](Actor&, float dt)
         {
-            wilderness->Draw(*renderer, width, height);
-        }
-        if (screen == Screen::Inventory)
+            if (screen == Screen::Playing && chapter2)
+            {
+                chapter2->Update(dt, keys);
+            }
+        });
+    inventoryActor.SetDraw(
+        ActorLayer::Overlay,
+        [](const Actor&, Renderer& r)
         {
-            DrawInventoryPanel(
-                *renderer, width, height, CurrentStatus(), mouseX, mouseY, inventoryView);
-        }
-        if (screen == Screen::Quest && wilderness)
-        {
-            wilderness->journal.Draw(*renderer, width, height);
-        }
-        if (screen == Screen::Paused)
+            DrawInventoryPanel(r, width, height, CurrentStatus(), mouseX, mouseY, inventoryView);
+        });
+    questActor.SetDraw(ActorLayer::Overlay,
+                       [](const Actor&, Renderer& r)
+                       {
+                           wilderness->journal.Draw(r, width, height);
+                       });
+    pauseActor.SetDraw(
+        ActorLayer::Overlay,
+        [](const Actor&, Renderer&)
         {
             renderer->Rect(0,
                            0,
@@ -231,10 +269,54 @@ void Display()
                            height * 0.5f + ((CanSkipChapter1() || CanSkipMaterials()) ? 162 : 92),
                            L"방문 기록과 현재 진행을 유지합니다.",
                            {0.65f, 0.73f, 0.65f});
-        }
+        });
+    wildernessActor.SetDraw(ActorLayer::World,
+                            [](const Actor&, Renderer& r)
+                            {
+                                if (wilderness)
+                                {
+                                    wilderness->Draw(r, width, height);
+                                }
+                            });
+    wildernessActor.SetUpdate(
+        [](Actor&, float dt)
+        {
+            if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness)
+            {
+                wilderness->Update(dt, keys);
+            }
+        });
+}
+
+void Display()
+{
+    if (!renderer)
+    {
+        return;
     }
+    const char* screenName = screen == Screen::Main      ? "main"
+                             : screen == Screen::Playing ? "playing"
+                             : screen == Screen::Paused  ? "paused"
+                                                         : "inventory";
+    Profiler::Get().BeginFrame(
+        screenName, screen == Screen::Main ? 0 : Journey().activeRegion, width, height);
+    renderer->BeginProfileFrame();
+    menuActor.SetVisible(screen == Screen::Main);
+    chapter1Actor.SetVisible(screen != Screen::Main && chapter1 && !chapter2);
+    chapter2Actor.SetVisible(screen != Screen::Main && chapter2 != nullptr);
+    wildernessActor.SetVisible(screen != Screen::Main && sessionStarted && !chapter1 && !chapter2);
+    inventoryActor.SetVisible(screen == Screen::Inventory && sessionStarted);
+    questActor.SetVisible(screen == Screen::Quest && sessionStarted);
+    pauseActor.SetVisible(screen == Screen::Paused && sessionStarted);
+    applicationScene.Draw(*renderer, ActorLayer::World);
+    applicationScene.Draw(*renderer, ActorLayer::Overlay);
     renderer->Flush();
-    glutSwapBuffers();
+    renderer->EndProfileFrame();
+    {
+        ProfileScope present(ProfileMetric::FramePresent);
+        glutSwapBuffers();
+    }
+    Profiler::Get().EndFrame();
 }
 
 void Resize(int w, int h)
@@ -522,6 +604,7 @@ void MouseMove(int x, int y)
 
 void Tick(int)
 {
+    ProfileScope profileScope(ProfileMetric::AppUpdate);
     if (!renderer)
     {
         return;
@@ -532,24 +615,12 @@ void Tick(int)
     if (!gameWindow || GetForegroundWindow() == gameWindow)
     {
         keys[16] = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
-        if (screen == Screen::Main)
+        applicationScene.Update(dt);
+        // Enter only after traversal; constructing the chapter mutates its scene graph.
+        if (pendingBookAction == BookMenu::Action::Chapter1)
         {
-            if (bookMenu.Update(dt) == BookMenu::Action::Chapter1)
-            {
-                EnterChapter(1, false);
-            }
-        }
-        if (screen == Screen::Playing && chapter1)
-        {
-            chapter1->Update(dt, keys);
-        }
-        if (screen == Screen::Playing && chapter2)
-        {
-            chapter2->Update(dt, keys);
-        }
-        if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness)
-        {
-            wilderness->Update(dt, keys);
+            pendingBookAction = BookMenu::Action::None;
+            EnterChapter(1, false);
         }
         if (screen == Screen::Playing && chapter1 && chapter1->ReadyForChapter2())
         {
@@ -573,6 +644,7 @@ void Tick(int)
 
 int main(int argc, char** argv)
 {
+    ConfigureApplicationScene();
     (void)SharedWorldMap();
     glutInit(&argc, argv);
     glutInitContextVersion(3, 3);
@@ -627,5 +699,6 @@ int main(int argc, char** argv)
     previous = std::chrono::steady_clock::now();
     glutTimerFunc(16, Tick, 0);
     glutMainLoop();
+    Profiler::Get().Shutdown();
     return 0;
 }
