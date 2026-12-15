@@ -219,15 +219,11 @@ public:
             return false;
         if (ranged)
         {
-            if (!ammo)
-            {
-
-                return false;
-            }
             Unit* stone = Reuse(Kind::Stone);
             if (!stone)
                 return false;
-            --ammo;
+            if (--ammo == 0)
+                Journey().stoneEquipped = false;
             stone->LocalPosition() = player;
             stone->velocity = {aim.x * 9, aim.y * 9};
             stone->life = 1.2f;
@@ -353,7 +349,8 @@ public:
         }
         if (!tutorial && stats.hp == stats.maxHp)
             return;
-        --medicine;
+        if (--medicine == 0)
+            Journey().medicineEquipped = false;
         stats.hp = (std::min)(stats.maxHp, stats.hp + PotionRecovery);
     }
 
@@ -513,7 +510,10 @@ public:
                     }
                 }
                 if (u->guard && !aggressive)
+                {
+                    u->stagger = 0;
                     continue;
+                }
                 u->guard = false;
                 u->upright = aggressive ? (std::max)(0.0f, u->upright - dt * 4)
                                         : (std::min)(1.0f, u->upright + dt * 2);
