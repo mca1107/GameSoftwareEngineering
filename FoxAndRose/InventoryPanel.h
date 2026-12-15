@@ -7,6 +7,8 @@
 #include <array>
 #include <string>
 
+constexpr int PotionRecovery = 45;
+
 struct InventoryStatus
 {
     bool meleeEquipped = false, rangedEquipped = false, healingEquipped = false,
@@ -165,8 +167,6 @@ inline bool ReleaseInventoryItem(
         if (source == -3)
             Journey().stoneEquipped = false;
         slots[target] = item;
-        if (target == source && StoryItem(item))
-            view.selectedItem = item;
         return true;
     }
     return false;
@@ -547,7 +547,7 @@ inline void DrawInventoryPanel(Renderer& r,
         drawEffect(L"", status.effects, false);
     }
 
-    if (!tooltip.empty() && view.dragItem < 0)
+    if (!tooltip.empty() && view.dragItem < 0 && view.selectedItem < 0)
     {
         float tooltipWidth = tooltip == L"대쉬" ? 320.0f : 206.0f;
         auto detailLines = r.WrapText(detail, tooltipWidth - 24, 0.85f);
@@ -572,7 +572,7 @@ inline void DrawInventoryPanel(Renderer& r,
     {
         DrawStoryMapPanel(r, width, height, status.mapPieces, view, mouseX, mouseY);
     }
-    else if (StoryItem(view.selectedItem))
+    else if (view.selectedItem >= 0 && view.selectedItem < int(status.items.size()))
     {
         float panelWidth = (std::min)(540.0f, width - 64.0f);
         float x = (width - panelWidth) * 0.5f, y = height * 0.5f - 100;
@@ -580,17 +580,18 @@ inline void DrawInventoryPanel(Renderer& r,
         r.Rect(x - 2, y - 2, panelWidth + 4, 204, theme.border);
         r.Rect(x, y, panelWidth, 200, theme.background);
         r.Text(x + 22, y + 16, names[view.selectedItem], theme.highlight);
-        DrawWrappedInfo(
-            r,
-            x + 22,
-            y + 60,
-            panelWidth - 44,
-            view.selectedItem == 9   ? L"다리 앞에서 쓰러뜨린 거대한 크리처의 송곳니다."
-            : view.selectedItem == 6 ? L"다리 수리에 사용할 통나무다."
-            : view.selectedItem == 7 ? L"다리 수리에 사용할 로프다."
-            : view.selectedItem == 3
-                ? L"근처 식료품점에서 가져온 식료품이다. 보존식이라 오래 보관할 수 있을 것 같다."
-                : L"뒷골목 상자 더미에서 발견한 생필품이다. 다행히 깨끗하다.");
+        static const std::wstring descriptions[] = {
+            L"원거리 공격에 사용하는 돌",
+            L"체력을 " + std::to_wstring(PotionRecovery) + L"만큼 회복시켜 주는 회복약",
+            L"떠돌이 상인과 거래할 때 쓰는 고철",
+            L"근처 식료품점에서 가져온 식료품이다. 보존식이라 오래 보관할 수 있을 것 같다.",
+            L"뒷골목 상자 더미에서 발견한 생필품이다. 다행히 깨끗하다.",
+            L"크리처를 사냥해서 얻은 가죽",
+            L"끊어진 다리를 수리하는 데 필요한 통나무다. 다리를 고치려면 세 개가 필요하다.",
+            L"끊어진 다리를 수리하는 데 필요한 로프다. 통나무를 묶으려면 두 개가 필요하다.",
+            L"거점에서 나올 때 챙겨 온 도끼",
+            L"다리를 수리하기 직전에 마주친 거대한 크리처가 남긴 아이템이다."};
+        DrawWrappedInfo(r, x + 22, y + 60, panelWidth - 44, descriptions[view.selectedItem]);
     }
 }
 
@@ -599,8 +600,26 @@ inline void ClickInventoryPanel(int width,
                                 int mouseX,
                                 int mouseY,
                                 const InventoryStatus& status,
-                                InventoryViewState& view)
+                                InventoryViewState& view,
+                                bool inspect)
 {
+    if (inspect)
+    {
+        if (view.mapOpen || view.dragItem >= 0)
+            return;
+        if (view.selectedItem >= 0)
+        {
+            view.selectedItem = -1;
+            return;
+        }
+        const int slot = InventoryLayout(width, height).Hit(float(mouseX), float(mouseY));
+        view.selectedItem = slot >= 0                              ? InventorySlots(status)[slot]
+                            : slot == -2 && status.meleeEquipped   ? 8
+                            : slot == -3 && status.rangedEquipped  ? 0
+                            : slot == -4 && status.healingEquipped ? 1
+                                                                   : -1;
+        return;
+    }
     if (view.mapOpen)
     {
         ClickStoryMap(width, height, mouseX, mouseY, status.mapPieces, view);

@@ -32,7 +32,7 @@ public:
     };
     static constexpr int EnemyHp = 45;
     static constexpr int BossHp = EnemyHp * 20;
-    static constexpr float ArenaRadius = 8.0f;
+    static constexpr float ArenaRadius = 10.0f;
     static constexpr float SlamRadius = 2.4f;
     static constexpr float SlamTime = 1.65f;
     static constexpr float RecoveryTime = 0.7f;
@@ -85,6 +85,7 @@ public:
         float wanderTimer = 0;
         unsigned wanderStep = 0;
     };
+    const Unit* tutorialEnemy = nullptr;
     Unit* bridgeGuardian = nullptr;
     std::vector<Unit*> units;
     RpgProgression stats;
@@ -165,16 +166,20 @@ public:
     {
         if (unit.bridgeBoss)
             return bossState == BossState::Fighting;
+        if (bossState == BossState::Fighting &&
+            WorldMap::Distance(unit.LocalPosition(), arenaCenter) > ArenaRadius)
+            return false;
         return unit.active && unit.kind == Kind::Enemy && !InChapter1Refuge(player) &&
                WorldMap::Distance(player, unit.LocalPosition()) < 9;
     }
 
-    bool AnyChasing(Vec2 player) const
+    bool BeginCombatLesson(Vec2 player)
     {
         for (const Unit* unit : units)
         {
             if (IsChasing(*unit, player))
             {
+                tutorialEnemy = unit;
                 return true;
             }
         }
@@ -300,7 +305,8 @@ public:
     {
         const auto& map = SharedWorldMap();
         auto& boss = *bridgeGuardian;
-        if (bossState == BossState::Hidden && inView && map.bridgeQuest && map.timber >= 3 &&
+        if (bossState == BossState::Hidden && inView &&
+            WorldMap::Distance(player, arenaCenter) <= 15 && map.bridgeQuest && map.timber >= 3 &&
             map.rope >= 2 && !map.bridgeBossDefeated)
         {
             boss.active = true;
@@ -315,42 +321,28 @@ public:
 
     void Heal(bool tutorial = false)
     {
-        if (!Journey().medicineEquipped || stats.hp <= 0 || medicine <= 0 ||
-            (!tutorial && stats.hp == stats.maxHp))
+        if (stats.hp <= 0)
+            return;
+        if (!Journey().medicineEquipped || medicine <= 0)
+        {
+            Notify(L"회복약이 장착되어 있지 않습니다");
+            return;
+        }
+        if (!tutorial && stats.hp == stats.maxHp)
             return;
         --medicine;
-        stats.hp = (std::min)(stats.maxHp, stats.hp + 45);
+        stats.hp = (std::min)(stats.maxHp, stats.hp + PotionRecovery);
     }
 
-    void Respawn(Vec2& player)
+    void ContinueStory()
     {
-        damageTaken = false;
-        player = SharedWorldMap().Chapter1Spawn();
-        if (bossState == BossState::Fighting)
-        {
-            // Retry inside the boundary. Only victory releases the arena.
-            player = {150, 120};
-            auto& boss = *bridgeGuardian;
-            boss.LocalPosition() = arenaCenter;
-            boss.hp = BossHp;
-            boss.windup = boss.cooldown = boss.stagger = 0;
-            boss.bossAttack = 0;
-        }
+        // Keep the frozen encounter, position, quest flags and inventory intact.
         stats.hp = stats.maxHp;
         invulnerable = 3;
         knockbackTime = 0;
         knockbackVelocity = {};
-        swing = m_AttackTimer = 0;
-        for (Unit* unit : units)
-        {
-            if (unit->kind == Kind::Stone || unit->kind == Kind::Impact)
-                unit->active = false;
-            if (unit->kind == Kind::Enemy && WorldMap::Distance(player, unit->LocalPosition()) < 12)
-                unit->LocalPosition() = unit->home;
-        }
     }
 
-    // Characters are solid, while pickups, projectiles and effects remain passable.
     void MoveCharacter(Vec2& position, Vec2 delta, Unit* self = nullptr, Vec2 player = {})
     {
         const float radius = self ? CharacterRadius(*self) : 0.28f;
@@ -477,6 +469,9 @@ public:
             }
             else if (u->kind == Kind::Enemy)
             {
+                if (bossState == BossState::Fighting && !u->bridgeBoss &&
+                    WorldMap::Distance(u->LocalPosition(), arenaCenter) > ArenaRadius)
+                    continue;
                 float distance = WorldMap::Distance(player, u->LocalPosition());
                 if (distance > 24)
                     continue;

@@ -88,7 +88,7 @@ public:
         const auto& map = SharedWorldMap();
         if (id == 1)
             return Done(id)                ? L"완료"
-                   : map.forestKills >= 10 ? L"솔그늘 마을 청년에게 돌아가기"
+                   : map.forestKills >= 10 ? L"솔그늘 마을 주민에게 돌아가기"
                                            : L"크리처 " + std::to_wstring(map.forestKills) + L"/10";
         if (id == 2)
             return Done(id)               ? L"완료"

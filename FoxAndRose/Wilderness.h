@@ -117,6 +117,25 @@ public:
         return m_Combat.Status();
     }
 
+    bool StoryStopped() const
+    {
+        return !region && m_Combat.stats.hp <= 0;
+    }
+
+    void SkipMaterials()
+    {
+        auto& map = SharedWorldMap();
+        if (region || map.bridgeRepaired)
+            return;
+        map.trailQuest = map.bridgeQuest = true;
+        map.timber = 3;
+        map.rope = 2;
+        // Leave both NPCs available for their own quests.
+        map.rewards[2] = map.rewards[3] = map.rewards[4] = true;
+        journal.tracked = 0;
+        journal.Refresh();
+    }
+
     bool DialogueActive() const
     {
         return !region && (m_MerchantDialogue != MerchantDialogue::None ||
@@ -204,13 +223,20 @@ public:
     {
         if (region || m_Arrived)
             return;
+        if (StoryStopped())
+        {
+            if (!ranged && x >= m_Width / 2 - 140 && x <= m_Width / 2 + 140 &&
+                y >= m_Height / 2 + 15 && y <= m_Height / 2 + 65)
+                m_Combat.ContinueStory();
+            return;
+        }
         if (DialogueActive())
         {
             if (m_MerchantDialogue == MerchantDialogue::Offer)
             {
                 if (!ranged && x >= m_Width - 212 && x <= m_Width - 48)
                 {
-                    float top = m_Height - 230.0f;
+                    float top = MerchantChoicesTop();
                     if (y >= top + 16 && y <= top + 54)
                     {
                         ChooseMerchant(true);
@@ -224,16 +250,6 @@ public:
             }
             if (!ranged)
                 AdvanceDialogue();
-            return;
-        }
-        if (m_Combat.stats.hp <= 0)
-        {
-            if (!ranged && x >= m_Width / 2 - 140 && x <= m_Width / 2 + 140 &&
-                y >= m_Height / 2 + 15 && y <= m_Height / 2 + 65)
-            {
-                m_Combat.Respawn(position);
-                Reveal();
-            }
             return;
         }
         float sx = (x - m_Width * 0.5f) / m_Scale, sy = (y - m_Height * 0.53f) / m_Scale;
@@ -435,14 +451,15 @@ public:
                 return;
             }
             if (Journey().Completed(1) && !Journey().attackUnlocked &&
-                m_Combat.AnyChasing(position))
+                m_Combat.BeginCombatLesson(position))
             {
                 StartLesson(2);
                 return;
             }
             if (DialogueActive())
                 return;
-            if (Journey().attackUnlocked && m_MeleeUsed && m_RangedUsed && !m_HealingLesson)
+            if (Journey().attackUnlocked && m_MeleeUsed && m_RangedUsed && !m_HealingLesson &&
+                m_Combat.tutorialEnemy && m_Combat.tutorialEnemy->hp <= 0)
             {
                 m_HealingLesson = true;
                 auto& stats = m_Combat.stats;
@@ -848,6 +865,11 @@ private:
         }
     }
 
+    float MerchantChoicesTop() const
+    {
+        return m_Height - 230.0f - 116.0f;
+    }
+
     enum class MerchantDialogue
     {
         None,
@@ -1061,8 +1083,6 @@ private:
                 last = next;
             }
         };
-        outline(
-            Project(m_Combat.arenaCenter), FieldCombat::ArenaRadius * sx, {1, 0.64f, 0.24f, 0.85f});
         const auto& boss = *m_Combat.bridgeGuardian;
         if (boss.bossAttack != 0 || boss.windup <= 0)
             return;
@@ -1536,8 +1556,7 @@ private:
                                        ? L"이봐, 회복약 필요해? 물건 몇 개만 구해다 주면 바꿔줄 "
                                          L"수 있어. 회복약 하나에 고철 다섯 개와 크리처 가죽 세 개야."
                                        : m_MerchantReply;
-            auto rows =
-                r.WrapText(L"\"" + message + L"\"", m_Width - (offer ? 300.0f : 136.0f), 0.95f);
+            auto rows = r.WrapText(L"\"" + message + L"\"", m_Width - 136.0f, 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
             {
                 r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
@@ -1546,7 +1565,7 @@ private:
             {
                 for (int i = 0; i < 2; ++i)
                 {
-                    float y = top + 16 + i * 48;
+                    float y = MerchantChoicesTop() + 16 + i * 48;
                     r.Rect(m_Width - 212.0f, y, 164, 38, {0.28f, 0.34f, 0.25f});
                     r.Text(m_Width - 130.0f,
                            y + 19,
@@ -1607,7 +1626,7 @@ private:
                 else
                 {
                     DrawKeyIcon(r, {guide.x - 22, guide.y}, L"E");
-                    DrawMouseGuide(r, {guide.x + 22, guide.y});
+                    DrawCursorGuide(r, {guide.x + 12, guide.y - 14});
                 }
             }
             if (Journey().dashUnlocked && m_DashDistance < 6.0f)
@@ -1627,20 +1646,25 @@ private:
                 }
             }
         }
-        if (m_Combat.stats.hp <= 0)
+        if (StoryStopped())
         {
-            r.Rect(0, 0, float(m_Width), float(m_Height), {0.02f, 0.01f, 0.01f, 0.75f});
-            r.Text(m_Width * 0.5f, m_Height * 0.5f - 40, L"쓰러졌습니다", {1, 0.7f, 0.5f}, 1, true);
+            r.Rect(0, 0, float(m_Width), float(m_Height), {0, 0, 0, 1});
+            r.Text(m_Width * 0.5f,
+                   m_Height * 0.5f - 40,
+                   L"이야기를 여기서 끝낼 수는 없다",
+                   {0.94f, 0.86f, 0.68f},
+                   1,
+                   true,
+                   true);
             r.Rect(m_Width * 0.5f - 140, m_Height * 0.5f + 15, 280, 50, {0.23f, 0.31f, 0.22f});
             r.Text(m_Width * 0.5f,
                    m_Height * 0.5f + 40,
-                   m_Combat.bossState == FieldCombat::BossState::Fighting
-                       ? L"보스전에 다시 도전하기"
-                       : L"거점 근처에서 다시 일어나기",
+                   L"다시 이야기를 이어간다",
                    Color(),
                    0.9f,
                    true,
                    true);
+            return;
         }
         if (m_Arrived)
         {
