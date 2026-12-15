@@ -20,7 +20,7 @@ struct InventoryStatus
     std::array<bool, 4> skillsUnlocked{{false, false, false, false}};
     bool showSampleEffect = true;
     // Stones, medicine, scrap, preserved food, household supplies, creature hide.
-    std::array<int, 9> items{};
+    std::array<int, 10> items{};
     unsigned mapPieces = 0;
 };
 
@@ -41,6 +41,11 @@ inline InventorySlotOrder& InventoryOrder()
     return order;
 }
 
+inline bool StoryItem(int id)
+{
+    return id == 3 || id == 4 || id == 6 || id == 7 || id == 9;
+}
+
 inline const std::array<int, 30>& InventorySlots(const InventoryStatus& status)
 {
     auto& slots = InventoryOrder().slots;
@@ -57,7 +62,7 @@ inline const std::array<int, 30>& InventorySlots(const InventoryStatus& status)
     {
         if (!carried(id) || std::find(slots.begin(), slots.end(), id) != slots.end())
             continue;
-        const bool story = id == 3 || id == 4 || id == 6 || id == 7;
+        const bool story = StoryItem(id);
         for (int slot = story ? 20 : 0; slot < (story ? 30 : 20); ++slot)
             if (slots[slot] < 0)
             {
@@ -147,8 +152,7 @@ inline bool ReleaseInventoryItem(
             slots[source] = -1;
         return true;
     }
-    if (target >= 0 && target < 30 &&
-        ((item == 3 || item == 4 || item == 6 || item == 7) == (target >= 20)) &&
+    if (target >= 0 && target < 30 && (StoryItem(item) == (target >= 20)) &&
         (source >= 0 || slots[target] < 0))
     {
         if (source >= 0)
@@ -160,7 +164,7 @@ inline bool ReleaseInventoryItem(
         if (source == -3)
             Journey().stoneEquipped = false;
         slots[target] = item;
-        if (target == source && (item == 3 || item == 4 || item == 6 || item == 7))
+        if (target == source && StoryItem(item))
             view.selectedItem = item;
         return true;
     }
@@ -201,6 +205,20 @@ inline void DrawInventoryItem(Renderer& r, int i, Vec2 center, float s)
     {
         r.Ellipse({cx, cy}, 17 * s, 11 * s, {0.48f, 0.32f, 0.19f});
         r.Ellipse({cx - 5 * s, cy - 2 * s}, 7 * s, 5 * s, {0.62f, 0.44f, 0.28f});
+    }
+    else if (i == 9)
+    {
+        const Vec2 root{cx + 6 * s, cy - 12 * s}, bend{cx + 4 * s, cy + 4 * s},
+            tip{cx - 13 * s, cy + 17 * s};
+        r.Quad({cx - 3 * s, root.y},
+               {cx + 15 * s, root.y},
+               bend,
+               {cx - 5 * s, cy + 2 * s},
+               {0.97f, 0.9f, 0.68f});
+        r.Triangle({cx - 5 * s, cy + 2 * s}, bend, tip, {1, 0.96f, 0.80f});
+        r.Triangle({cx + 15 * s, root.y}, bend, tip, {0.79f, 0.67f, 0.43f});
+        r.Ellipse(root, 9 * s, 4 * s, {0.66f, 0.5f, 0.31f});
+        r.Ellipse(root, 6 * s, 2 * s, {0.36f, 0.24f, 0.16f});
     }
     else if (i == 8)
     {
@@ -263,7 +281,8 @@ inline void DrawInventoryPanel(Renderer& r,
                                      L"크리처 가죽",
                                      L"통나무",
                                      L"로프",
-                                     L"도끼"};
+                                     L"도끼",
+                                     L"송곳니"};
     const auto& slots = InventorySlots(status);
     for (int slot = 0; slot < 30; ++slot)
     {
@@ -551,7 +570,7 @@ inline void DrawInventoryPanel(Renderer& r,
     {
         DrawStoryMapPanel(r, width, height, status.mapPieces, view, mouseX, mouseY);
     }
-    else if (view.selectedItem >= 3 && view.selectedItem <= 4)
+    else if (StoryItem(view.selectedItem))
     {
         float panelWidth = (std::min)(540.0f, width - 64.0f);
         float x = (width - panelWidth) * 0.5f, y = height * 0.5f - 100;
@@ -564,7 +583,8 @@ inline void DrawInventoryPanel(Renderer& r,
             x + 22,
             y + 60,
             panelWidth - 44,
-            view.selectedItem == 6   ? L"다리 수리에 사용할 통나무다."
+            view.selectedItem == 9   ? L"다리 앞에서 쓰러뜨린 거대한 크리처의 송곳니다."
+            : view.selectedItem == 6 ? L"다리 수리에 사용할 통나무다."
             : view.selectedItem == 7 ? L"다리 수리에 사용할 로프다."
             : view.selectedItem == 3
                 ? L"근처 식료품점에서 가져온 식료품이다. 보존식이라 오래 보관할 수 있을 것 같다."
