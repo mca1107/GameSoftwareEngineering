@@ -21,6 +21,7 @@ struct InventoryStatus
     int defense = 2;
     std::wstring effects = L"없음";
     std::array<bool, 4> skillsUnlocked{{false, false, false, false}};
+    int skillCount = 4;
     bool showSampleEffect = true;
     // Stones, medicine, scrap, preserved food, household supplies, creature hide.
     std::array<int, 10> items{};
@@ -427,7 +428,7 @@ inline void DrawInventoryPanel(Renderer& r,
         return mouseX >= x && mouseX < x + size && mouseY >= y && mouseY < y + size;
     };
     const float iconSize = (std::min)(48.0f, (statusWidth - 40) / 5);
-    for (int skill = 0; skill < 4; ++skill)
+    for (int skill = 0; skill < status.skillCount; ++skill)
     {
         float x = left + 28 + skill * (iconSize + 10), y = top + 353;
         bool unlocked = status.skillsUnlocked[skill];
@@ -495,7 +496,7 @@ inline void DrawInventoryPanel(Renderer& r,
 
     if (status.mapPieces)
     {
-        float skillsRight = left + 28 + 4 * iconSize + 3 * 10;
+        float skillsRight = left + 28 + status.skillCount * (iconSize + 10) - 10;
         float x = (skillsRight + gridLeft - 24 - iconSize) * 0.5f, y = top + 353;
         bool hover = contains(x, y, iconSize);
         r.Rect(x, y, iconSize, iconSize, hover ? theme.highlight : theme.border);
@@ -613,11 +614,8 @@ inline void ClickInventoryPanel(int width,
             return;
         }
         const int slot = InventoryLayout(width, height).Hit(float(mouseX), float(mouseY));
-        view.selectedItem = slot >= 0                              ? InventorySlots(status)[slot]
-                            : slot == -2 && status.meleeEquipped   ? 8
-                            : slot == -3 && status.rangedEquipped  ? 0
-                            : slot == -4 && status.healingEquipped ? 1
-                                                                   : -1;
+        if (slot >= 0)
+            view.selectedItem = InventorySlots(status)[slot];
         return;
     }
     if (view.mapOpen)
@@ -635,7 +633,7 @@ inline void ClickInventoryPanel(int width,
     float gridLeft = left + w - 28 - cell * 5 - 32, gridTop = top + 74;
     float statusWidth = gridLeft - 24 - (left + 28);
     float iconSize = (std::min)(48.0f, (statusWidth - 40) / 5);
-    float skillsRight = left + 28 + 4 * iconSize + 3 * 10;
+    float skillsRight = left + 28 + status.skillCount * (iconSize + 10) - 10;
     float mx = (skillsRight + gridLeft - 24 - iconSize) * 0.5f, my = top + 353;
     if (status.mapPieces && mouseX >= mx && mouseX < mx + iconSize && mouseY >= my &&
         mouseY < my + iconSize)

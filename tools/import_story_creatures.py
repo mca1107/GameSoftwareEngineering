@@ -18,6 +18,15 @@ def frames():
             mesh[:, :3] = (mesh[:, :3] - origin) / height
             yield f'Tiger/{clip}/{i}', mesh
 
+    # Preserve the live tiger's pivot and scale through the fall and resting pose.
+    for i in range(8):
+        mesh = geometry(tiger, clip='Death', phase=i/7)
+        mesh[:, :3] = (mesh[:, :3] - origin) / height
+        yield f'Tiger/Death/{i}', mesh
+    mesh = geometry(Glb('Story_Creatures/Bridge_Boss_Tiger_Fallen'))
+    mesh[:, :3] = (mesh[:, :3] - origin) / height
+    yield 'Tiger/Fallen', mesh
+
     name = 'Story_Creatures/Chapter1_Injured_Quadruped'
     injured = Glb(name)
     base = injured.geometry('Injured_Breathing')[:, :3]
