@@ -855,11 +855,12 @@ private:
         {
             return;
         }
-        bool hasItems = m_Combat.creatureHide >= 1 && m_Combat.scrap >= 1;
+        constexpr int scrapCost = 5, hideCost = 3;
+        const bool hasItems = m_Combat.scrap >= scrapCost && m_Combat.creatureHide >= hideCost;
         if (trade && hasItems)
         {
-            --m_Combat.creatureHide;
-            --m_Combat.scrap;
+            m_Combat.scrap -= scrapCost;
+            m_Combat.creatureHide -= hideCost;
             ++m_Combat.medicine;
             m_MerchantReply = L"좋은 선택이야, 친구.";
         }
@@ -1487,7 +1488,7 @@ private:
             bool offer = m_MerchantDialogue == MerchantDialogue::Offer;
             std::wstring message = offer
                                        ? L"이봐, 회복약 필요해? 물건 몇 개만 구해다 주면 바꿔줄 "
-                                         L"수 있어. 회복약 하나에 고철 한 개와 크리처 가죽 한 개야."
+                                         L"수 있어. 회복약 하나에 고철 다섯 개와 크리처 가죽 세 개야."
                                        : m_MerchantReply;
             auto rows =
                 r.WrapText(L"\"" + message + L"\"", m_Width - (offer ? 300.0f : 136.0f), 0.95f);
