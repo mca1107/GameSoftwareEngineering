@@ -207,23 +207,21 @@ inline void DrawInventoryItem(Renderer& r, int i, Vec2 center, float s)
     {
         DrawEquipmentItem(r, i, {cx, cy}, s);
     }
-    else
-    {
-        r.Rect(cx - 13 * s, cy - 15 * s, 26 * s, 30 * s, {0.78f, 0.71f, 0.53f});
-        r.Line({cx - 9 * s, cy + 8 * s}, {cx, cy - 3 * s}, 2 * s, {0.36f, 0.32f, 0.23f});
-        r.Line({cx, cy - 3 * s}, {cx + 8 * s, cy - 9 * s}, 2 * s, {0.36f, 0.32f, 0.23f});
-    }
-    if (i == 6)
+    else if (i == 6)
     {
         r.Line({cx - 15 * s, cy + 5 * s}, {cx + 14 * s, cy - 5 * s}, 14 * s, {0.45f, 0.28f, 0.12f});
+        r.Line({cx - 15 * s, cy + s}, {cx + 13 * s, cy - 9 * s}, 2 * s, {0.68f, 0.42f, 0.18f});
         r.Ellipse({cx + 14 * s, cy - 5 * s}, 5 * s, 7 * s, {0.76f, 0.57f, 0.3f});
+        r.Ellipse({cx + 14 * s, cy - 5 * s}, 3 * s, 4 * s, {0.54f, 0.33f, 0.15f});
+        r.Ellipse({cx + 14 * s, cy - 5 * s}, 2 * s, 3 * s, {0.92f, 0.71f, 0.4f});
     }
     else if (i == 7)
     {
+        r.Line({cx + 11 * s, cy}, {cx + 17 * s, cy + 15 * s}, 4 * s, {0.72f, 0.54f, 0.28f});
         for (int loop = 0; loop < 3; ++loop)
         {
-            r.Ellipse({cx, cy + loop * 4 * s}, 14 * s, 6 * s, {0.74f, 0.62f, 0.39f});
-            r.Ellipse({cx, cy + loop * 4 * s}, 9 * s, 3 * s, Color(0.085f, 0.10f, 0.17f));
+            r.Ellipse({cx, cy + (loop - 1) * 5 * s}, 14 * s, 6 * s, {0.74f, 0.62f, 0.39f});
+            r.Ellipse({cx, cy + (loop - 1) * 5 * s}, 9 * s, 3 * s, Color(0.085f, 0.10f, 0.17f));
         }
     }
 }
@@ -471,7 +469,7 @@ inline void DrawInventoryPanel(Renderer& r,
                 skill == 0 ? L"Shift를 누르고 이동하면 스태미나를 소모해 이동 속도 1.5배" : L"";
             if (!unlocked)
             {
-                detail += detail.empty() ? L"잠김" : L"\n잠김";
+                detail.clear();
             }
         }
     }

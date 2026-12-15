@@ -102,194 +102,84 @@ inline void DrawStoryMapFragment(
         screenPolygon.push_back(project(p));
     r.SetPolygonClip(screenPolygon);
     const auto& map = SharedWorldMap();
-    for (int yy = 0; yy < WorldMap::Height; ++yy)
-    {
-        for (int xx = 0; xx < WorldMap::Width; ++xx)
-        {
-            if (!map.InPlayableArea({xx + 0.5f, yy + 0.5f}))
-            {
-                continue;
-            }
-            Vec2 a{xx / 840.0f, (yy - 10) / 600.0f};
-            Vec2 b{(xx + 1) / 840.0f, (yy - 9) / 600.0f};
-            if (!StoryMapContains(polygon, a) || !StoryMapContains(polygon, b) ||
-                !StoryMapContains(polygon, {a.x, b.y}) || !StoryMapContains(polygon, {b.x, a.y}))
-            {
-                continue;
-            }
-            if (map.At(xx, yy) == WorldTerrain::Meadow)
-            {
-                continue;
-            }
-            WorldTerrain terrain = map.At(xx, yy);
-            Color color = WorldMap::Tint(terrain);
-            color.a = 0.16f;
-            if (terrain == WorldTerrain::Road || terrain == WorldTerrain::Bridge)
-            {
-                color = {0.47f, 0.30f, 0.13f, 0.80f};
-            }
-            else if (terrain == WorldTerrain::River)
-            {
-                color = {0.25f, 0.49f, 0.58f, 0.42f};
-            }
-            Vec2 p = project(a);
-            r.Rect(p.x, p.y, w / 840 + 0.2f, h / 600 + 0.2f, color);
-        }
-    }
-    for (int i = 0; i < 2; ++i)
-    {
-        Vec2 normalized{map.regions[i].x / 840, (map.regions[i].y - 10) / 600};
-        if (!StoryMapContains(polygon, normalized))
-        {
-            continue;
-        }
-        Vec2 p = project(normalized);
-        if (i != 0)
-        {
-            r.Ellipse(p, w * 0.013f, h * 0.019f, {0.87f, 0.73f, 0.42f, 0.65f});
-            r.Line(
-                {p.x - w * 0.008f, p.y}, {p.x, p.y - h * 0.009f}, 1, {0.30f, 0.23f, 0.13f, 0.95f});
-            r.Line(
-                {p.x, p.y - h * 0.009f}, {p.x + w * 0.008f, p.y}, 1, {0.30f, 0.23f, 0.13f, 0.95f});
-        }
-    }
-    Color ink{0.34f, 0.28f, 0.18f, 0.48f};
-    auto stroke = [&](Vec2 a, Vec2 b, float thickness, Color color)
-    {
-        int steps = (std::max)(1,
-                               (std::min)(48,
-                                          static_cast<int>(std::ceil(
-                                              std::hypot((b.x - a.x) * w, (b.y - a.y) * h) / 3))));
-        for (int step = 0; step < steps; ++step)
-        {
-            float t = step / static_cast<float>(steps), u = (step + 1) / static_cast<float>(steps);
-            Vec2 from{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
-            Vec2 to{a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u};
-            if (StoryMapContains(polygon, from) && StoryMapContains(polygon, to))
-            {
-                r.Line(project(from), project(to), thickness, color);
-            }
-        }
-    };
-    // Soft, uneven road beds and worn edges share the parchment's warm pigments.
-    auto road = [&](const std::vector<Vec2>& points, float size)
-    {
-        for (size_t i = 1; i < points.size(); ++i)
-        {
-            Vec2 a = points[i - 1], b = points[i];
-            stroke(a, b, w * size * 0.45f * 1.4f, {0.56f, 0.43f, 0.26f, 0.10f});
-            stroke(a, b, w * size * 0.45f, {0.61f, 0.49f, 0.31f, 0.22f});
-            float dx = b.x - a.x, dy = b.y - a.y;
-            float length = std::hypot(dx, dy);
-            if (length > 0)
-            {
-                Vec2 edge{-dy / length * size * 0.42f, dx / length * size * 0.42f};
-                stroke({a.x + edge.x, a.y + edge.y},
-                       {b.x + edge.x, b.y + edge.y},
-                       0.8f,
-                       {0.37f, 0.31f, 0.21f, 0.3f});
-                stroke({a.x - edge.x, a.y - edge.y},
-                       {b.x - edge.x, b.y - edge.y},
-                       0.8f,
-                       {0.37f, 0.31f, 0.21f, 0.22f});
-            }
-        }
-    };
     if (piece == 0)
     {
-        // Rotate the chapter footprint 90 degrees counterclockwise before painting.
-        auto terrain = [&](float px, float py)
+        // Use the same world transform for terrain, buildings and the ink details.
+        auto at = [&](float wx, float wy)
         {
-            Vec2 anchor = map.regions[0];
-            return Vec2{anchor.x / 840 + (0.022f + py * 0.0044f - 0.11f) * 0.45f,
-                        (anchor.y - 10) / 600 + (0.055f + (42 - px) * 0.006f - 0.18f) * 0.45f};
+            return project({(wx - 20) / 700, (wy - 6) / 630});
         };
-        auto wash = [&](Vec2 p, float rx, float ry, Color color)
+        float s = (std::min)(w / 700, h / 630);
+        for (int yy = 24; yy < 300; ++yy)
         {
-            // Translucent overlapping brush dabs leave the parchment visible.
-            Vec2 v = project(p);
-            r.Ellipse(v,
-                      w * rx * 0.45f,
-                      h * ry * 0.45f,
-                      Color(color.r, color.g, color.b, color.a * 0.35f));
-            r.Ellipse(v, w * rx * 0.45f * 0.76f, h * ry * 0.45f * 0.8f, color);
-        };
-        road({terrain(9, 5), terrain(9, 19), terrain(9, 25.5f), terrain(1.6f, 25.5f)}, 0.007f);
-        road({terrain(9, 34), terrain(13, 34), terrain(13, 25.5f), terrain(9, 25.5f)}, 0.007f);
-        road({terrain(9, 19), terrain(22, 18), terrain(39, 18), terrain(39, 5)}, 0.007f);
-        road({terrain(39, 18), terrain(39, 30), terrain(39, 36)}, 0.005f);
-        auto building = [&](float px, float py, float bw, float bd, float elevation, Color roof)
-        {
-            Vec2 a = project(terrain(px + bw, py));
-            Vec2 b = project(terrain(px + bw, py + bd));
-            Vec2 c = project(terrain(px, py + bd));
-            Vec2 d = project(terrain(px, py));
-            float rise = h * elevation * 0.45f;
-            Vec2 at{a.x, a.y - rise}, bt{b.x, b.y - rise};
-            Vec2 ct{c.x, c.y - rise * 0.83f}, dt{d.x, d.y - rise};
-            r.Ellipse({(c.x + d.x) * 0.5f + 3, c.y + 2},
-                      std::abs(c.x - d.x) * 0.64f,
-                      h * 0.012f,
-                      {0.24f, 0.28f, 0.18f, 0.16f});
-            r.Quad(d, c, ct, dt, {0.42f, 0.43f, 0.31f, 0.76f});
-            r.Quad(b, c, ct, bt, {0.29f, 0.34f, 0.27f, 0.66f});
-            r.Quad(at, bt, ct, dt, roof);
-            // Broken roof lip, dark windows and hanging vegetation give small ruins volume.
-            r.Line(at, bt, 1, {0.72f, 0.66f, 0.45f, 0.65f});
-            for (int j = 1; j <= 3; ++j)
+            for (int xx = 30; xx < 175;)
             {
-                float t = j / 4.0f;
-                float wx = d.x + (c.x - d.x) * t, wy = d.y - rise * 0.55f;
-                r.Quad({wx - w * 0.0015f, wy},
-                       {wx + w * 0.0015f, wy - 1},
-                       {wx + w * 0.0015f, wy + rise * 0.28f},
-                       {wx - w * 0.0015f, wy + rise * 0.24f},
-                       {0.19f, 0.27f, 0.23f, 0.8f});
-                r.Line({wx + 2, wy - rise * 0.4f},
-                       {wx + 1, wy + rise * 0.3f},
-                       1.5f,
-                       {0.34f, 0.46f, 0.22f, 0.7f});
+                const auto tile = map.At(xx, yy);
+                int end = xx + 1;
+                while (end < 175 && map.At(end, yy) == tile)
+                    ++end;
+                if (tile != WorldTerrain::Meadow)
+                {
+                    Color c = tile == WorldTerrain::River    ? Color(0.23f, 0.49f, 0.58f, 0.76f)
+                              : tile == WorldTerrain::Bridge ? Color(0.34f, 0.19f, 0.09f)
+                              : tile == WorldTerrain::Road   ? Color(0.65f, 0.39f, 0.17f)
+                                                             : Color(0.34f, 0.49f, 0.23f, 0.22f);
+                    Vec2 a = at(float(xx), float(yy)), b = at(float(end), float(yy + 1));
+                    r.Rect(a.x, a.y, b.x - a.x, b.y - a.y + 0.1f, c);
+                }
+                xx = end;
             }
-        };
-        auto wall = [&](float ax, float ay, float bx, float by)
-        {
-            Vec2 a = project(terrain(ax, ay)), b = project(terrain(bx, by));
-            float rise = h * 0.009f * 0.45f;
-            r.Quad(a, b, {b.x, b.y - rise}, {a.x, a.y - rise}, {0.45f, 0.45f, 0.31f, 0.7f});
-            r.Line({a.x, a.y - rise}, {b.x, b.y - rise}, 1, {0.68f, 0.64f, 0.45f, 0.6f});
-        };
-        // Warehouse, then distant-to-near ruins in the rotated composition.
-        wall(31, 1, 41, 1);
-        wall(41, 1, 41, 29);
-        wall(31, 1, 31, 16);
-        wall(31, 20, 31, 29);
-        wall(31, 29, 38, 29);
-        building(34, 7, 3, 6, 0.012f, {0.64f, 0.44f, 0.25f, 0.8f});
-        building(35, 20, 5, 2, 0.010f, {0.59f, 0.42f, 0.24f, 0.8f});
-        building(34, 35, 3, 4, 0.019f, {0.58f, 0.41f, 0.26f, 0.8f});
-        building(32, 30, 2, 9, 0.021f, {0.50f, 0.42f, 0.27f, 0.8f});
-        building(24, 1, 7, 8, 0.034f, {0.52f, 0.58f, 0.40f, 0.85f});
-        building(24, 20, 7, 9, 0.024f, {0.49f, 0.55f, 0.39f, 0.85f});
-        wall(17, 1, 17, 8);
-        wall(17, 8, 24, 8);
-        building(11, 8, 6, 9, 0.030f, {0.55f, 0.58f, 0.40f, 0.85f});
-        building(1, 14, 7, 9, 0.025f, {0.55f, 0.52f, 0.36f, 0.85f});
-        wall(1, 29, 11, 29);
-        wall(1, 29, 1, 39);
-        wall(1, 39, 11, 39);
-        wall(11, 29, 11, 33);
-        wall(11, 35.5f, 11, 39);
-        building(2, 36.3f, 1.9f, 1.1f, 0.005f, {0.42f, 0.51f, 0.33f, 0.8f});
-        building(5, 36.3f, 1.9f, 1.1f, 0.005f, {0.42f, 0.51f, 0.33f, 0.8f});
-        // Small green clusters and a warm campfire provide scenery, without a pasted background.
-        for (int i = 0; i < 18; ++i)
-        {
-            Vec2 p = terrain(2.0f + (i * 19 % 38), 3.0f + (i * 11 % 33));
-            wash(p, 0.0035f, 0.006f, {0.31f, 0.44f, 0.23f, 0.45f});
-            wash({p.x - 0.001f, p.y - 0.002f}, 0.002f, 0.004f, {0.47f, 0.57f, 0.29f, 0.35f});
         }
-        Vec2 fire = terrain(8.5f, 36.5f);
-        wash(fire, 0.003f, 0.005f, {0.86f, 0.45f, 0.16f, 0.55f});
+        auto house = [&](Vec2 p, float size, Color roof)
+        {
+            r.Rect(p.x - size, p.y - size, 2 * size, 1.6f * size, {0.94f, 0.79f, 0.53f});
+            r.Triangle({p.x - 1.3f * size, p.y - size},
+                       {p.x, p.y - 2.1f * size},
+                       {p.x + 1.3f * size, p.y - size},
+                       roof);
+            r.Rect(p.x - 0.3f * size,
+                   p.y - 0.3f * size,
+                   0.6f * size,
+                   0.9f * size,
+                   {0.30f, 0.21f, 0.13f});
+        };
+        for (const auto& o : map.objects)
+        {
+            if (o.p.x >= 165)
+                continue;
+            Vec2 p = at(o.p.x, o.p.y);
+            if (o.shape == FieldShape::Wall || (o.shape == FieldShape::Chapter1Exit && o.solid))
+                r.Rect(p.x,
+                       p.y,
+                       (std::max)(1.0f, o.w * w / 700),
+                       (std::max)(1.0f, o.d * h / 630),
+                       {0.33f, 0.34f, 0.30f});
+            else if (o.shape == FieldShape::Building)
+            {
+                Vec2 center = at(o.p.x + o.w / 2, o.p.y + o.d / 2);
+                if (map.NearVillage(o.p))
+                    house(center, 4 * s, {0.58f, 0.24f, 0.13f});
+                else
+                {
+                    r.Rect(p.x, p.y, 11 * s, 7 * s, {0.44f, 0.39f, 0.32f});
+                    r.Rect(p.x, p.y - 4 * s, 4 * s, 6 * s, {0.36f, 0.32f, 0.28f});
+                    r.Rect(p.x + 6 * s, p.y + 2 * s, 3 * s, 5 * s, paper);
+                }
+            }
+            else if (o.shape == FieldShape::Boulder)
+                r.Ellipse(p, 1.7f * s, s, {0.39f, 0.39f, 0.34f, 0.7f});
+            else if ((o.shape == FieldShape::Pine || o.shape == FieldShape::RoundTree) &&
+                     o.variation % 4 == 0)
+            {
+                Color leaf{0.16f, 0.36f + 0.03f * (o.variation % 5), 0.19f, 0.72f};
+                if (o.shape == FieldShape::Pine)
+                    r.Triangle(
+                        {p.x - 2 * s, p.y + s}, {p.x, p.y - 4 * s}, {p.x + 2 * s, p.y + s}, leaf);
+                else
+                    r.Ellipse(p, 2 * s, 2 * s, leaf);
+            }
+        }
+        house(at(map.regions[0].x - 5, 120), 6 * s, {0.29f, 0.38f, 0.32f});
     }
     r.SetPolygonClip();
 }
@@ -297,14 +187,14 @@ inline void DrawStoryMapFragment(
 // Captions are a final layer, after every recovered piece and its illustration.
 inline void DrawStoryMapCaption(Renderer& r, float x, float y, float w, float h)
 {
-    Vec2 last = SharedWorldMap().regions[7];
-    float tx = x + w * last.x / WorldMap::Width;
-    float ty = y + h * last.y / WorldMap::Height - 22;
+    float tx = x + w * (142.5f - 20) / 700;
+    float ty = y + h * (46 - 6) / 630 - 7;
+    float size = (std::min)(0.7f, w / 1800);
     for (Vec2 offset : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}})
     {
-        r.Text(tx + offset.x, ty + offset.y, L"우리의 집", {0.94f, 0.87f, 0.68f}, 0.7f, true);
+        r.Text(tx + offset.x, ty + offset.y, L"우리의 집", {0.94f, 0.87f, 0.68f}, size, true);
     }
-    r.Text(tx, ty, L"우리의 집", {0.24f, 0.18f, 0.10f}, 0.7f, true);
+    r.Text(tx, ty, L"우리의 집", {0.24f, 0.18f, 0.10f}, size, true);
 }
 
 inline void DrawStoryMapPiece(Renderer& r, int piece, float x, float y, float w, float h)
@@ -390,6 +280,8 @@ inline void DrawStoryMapPanel(Renderer& r,
                                  mh,
                                  state.selectedPiece == i ||
                                      StoryMapContains(StoryMapPolygon(i), cursor));
+            if (i == 0)
+                DrawStoryMapCaption(r, mx, my, mw, mh);
         }
     }
 

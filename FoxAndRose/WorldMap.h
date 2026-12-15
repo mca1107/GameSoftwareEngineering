@@ -87,6 +87,8 @@ struct WorldMap
     std::array<Vec2, 8> regions{};
     std::vector<FieldObject> objects;
     std::array<std::vector<int>, Columns * Rows> buckets;
+    // Collision queries only visit buckets actually covered by each solid footprint.
+    std::vector<std::vector<int>> solids;
     std::vector<Vec2> lootSites;
     unsigned seed = 0;
 
@@ -103,6 +105,11 @@ struct WorldMap
     int timber = 0, rope = 0;
     int forestQuest = 0, rescueQuest = 0, forestKills = 0;
     bool leoSeen = false;
+
+    static bool Enclosure(Vec2 p, float r = 0)
+    {
+        return p.x >= 124 - r && p.x <= 161 + r && p.y <= 68 + r;
+    }
 
     bool InPlayableArea(Vec2 p, float radius = 0) const
     {
@@ -230,7 +237,7 @@ struct WorldMap
 
     bool Walkable(Vec2 p, float radius = 0) const
     {
-        if (!InPlayableArea(p, radius))
+        if (!InPlayableArea(p, radius) || Enclosure(p, radius))
         {
             return false;
         }
@@ -241,14 +248,13 @@ struct WorldMap
             for (int x = int(p.x - radius); x <= int(p.x + radius); ++x)
                 if (At(x, y) == WorldTerrain::River)
                     return false;
-        // The largest scaled building extends at most 32 units from its bucket origin.
-        int left = (std::max)(0, int(p.x - radius - 32) / BucketSize);
-        int right = (std::min)(Columns - 1, int(p.x + radius) / BucketSize);
-        int top = (std::max)(0, int(p.y - radius - 32) / BucketSize);
-        int bottom = (std::min)(Rows - 1, int(p.y + radius) / BucketSize);
+        int left = int(p.x - radius) / BucketSize;
+        int right = int(p.x + radius) / BucketSize;
+        int top = int(p.y - radius) / BucketSize;
+        int bottom = int(p.y + radius) / BucketSize;
         for (int y = top; y <= bottom; ++y)
             for (int x = left; x <= right; ++x)
-                for (int id : buckets[y * Columns + x])
+                for (int id : solids[y * Columns + x])
                 {
                     const auto& o = objects[id];
                     if (!o.solid)
@@ -413,11 +419,12 @@ struct WorldMap
         paint(30, 90, 75, 106, WorldTerrain::Forest);
         paint(65, 150, 74, 209, WorldTerrain::Forest);
         paint(30, 264, 78, 276, WorldTerrain::Forest);
-        paint(int(regions[0].x - 7), 119, 92, 121, WorldTerrain::Road);
-        paint(93, 117, 164, 123, WorldTerrain::Road);
-        paint(175, 117, 200, 123, WorldTerrain::Road);
-        paint(196, 88, 200, 120, WorldTerrain::Road);
-        paint(198, 88, 214, 93, WorldTerrain::Road);
+        paint(113, 24, 123, 80, WorldTerrain::Forest);
+        paint(124, 69, 163, 80, WorldTerrain::Forest);
+        paint(int(regions[0].x - 7), 119, 164, 121, WorldTerrain::Road);
+        paint(175, 119, 199, 121, WorldTerrain::Road);
+        paint(197, 89, 199, 120, WorldTerrain::Road);
+        paint(198, 89, 214, 91, WorldTerrain::Road);
         paint(165, 0, 174, Height - 1, WorldTerrain::River);
         paint(30, 210, 164, 222, WorldTerrain::River);
         paint(40, 210, 48, 222, WorldTerrain::Bridge);
@@ -512,6 +519,12 @@ struct WorldMap
                  i,
                  part.solid});
         }
+        for (int i = 0; i < 9; ++i)
+        {
+            for (float x : {124.0f, 160.0f})
+                Add({{x, 24.0f + i * 5}, FieldShape::Wall, 1, 5, 3.6f, 0, true});
+            Add({{124.0f + i * 4, 68}, FieldShape::Wall, 4, 1, 3.6f, 0, true});
+        }
         // The southern ruin's salvage interaction stays outside its facade.
         safeAdd({{49, 280}, FieldShape::Building, 12, 10, 7, 44, true});
         for (int y = 26; y < 299; y += 2)
@@ -521,7 +534,7 @@ struct WorldMap
                 Vec2 p{x + 0.3f, y + 0.3f};
                 unsigned v = unsigned(x * 73856093u) ^ unsigned(y * 19349663u);
                 v ^= v >> 13;
-                if (!InPlayableArea(p) || VillageAt(p) >= 0 || nearPath(p) ||
+                if (Enclosure(p, 1) || !InPlayableArea(p) || VillageAt(p) >= 0 || nearPath(p) ||
                     Distance(p, regions[0]) < 15 || Distance(p, regions[1]) < 10 ||
                     (x >= 47 && x <= 67 && y >= 278))
                 {
@@ -628,9 +641,18 @@ struct WorldMap
         {
             bucket.clear();
         }
+        solids.assign(Columns * Rows, {});
         for (int i = 0; i < int(objects.size()); ++i)
         {
-            const auto p = objects[i].p;
+            const auto& o = objects[i];
+            const auto p = o.p;
+            if (o.solid)
+                for (int y = int(p.y) / BucketSize; y <= int(p.y + o.d) / BucketSize && y < Rows;
+                     ++y)
+                    for (int x = int(p.x) / BucketSize;
+                         x <= int(p.x + o.w) / BucketSize && x < Columns;
+                         ++x)
+                        solids[y * Columns + x].push_back(i);
             buckets[int(p.y) / BucketSize * Columns + int(p.x) / BucketSize].push_back(i);
         }
         lootSites.erase(std::remove_if(lootSites.begin(),

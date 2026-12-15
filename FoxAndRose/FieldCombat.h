@@ -54,7 +54,7 @@ public:
         bool leo = false;
         int facing = 4;
         bool bear = false;
-        bool bridgeBoss = false;
+        bool bridgeBoss = false, guard = false;
         float bossIdleTime = 0;
         int bossAttack = 0;
         Vec2 wanderTarget;
@@ -64,6 +64,7 @@ public:
     std::vector<Unit*> units;
     RpgProgression stats;
     int ammo = 12, medicine = 2, scrap = 0;
+    bool damageTaken = false;
     int creatureHide = 0;
     Vec2 aim{1, 0};
     float swing = 0, invulnerable = 0;
@@ -112,7 +113,7 @@ public:
 
     static float CreatureScale(const Unit& unit)
     {
-        return unit.bridgeBoss ? 1.6f : unit.bear ? 0.75f : 1.0f;
+        return unit.bridgeBoss ? 0.8f : unit.bear ? 0.75f : 1.0f;
     }
 
     static float CharacterRadius(const Unit& unit)
@@ -122,7 +123,7 @@ public:
         {
             return 0.185f;
         }
-        return unit.kind == Kind::Enemy ? (unit.bridgeBoss ? 0.83f
+        return unit.kind == Kind::Enemy ? (unit.bridgeBoss ? 0.415f
                                            : unit.bear     ? 0.75f
                                                            : 0.52f)
                                         : 0.37f;
@@ -130,7 +131,7 @@ public:
 
     static bool InChapter1Refuge(Vec2 p, float radius = 0)
     {
-        return WorldMap::Distance(p, SharedWorldMap().Chapter1Spawn()) < 11.0f + radius;
+        return WorldMap::Distance(p, SharedWorldMap().Chapter1Spawn()) < 5.0f + radius;
     }
 
     bool IsChasing(const Unit& unit, Vec2 player) const
@@ -248,15 +249,27 @@ public:
                 found = true;
             }
         }
-        if (found)
-
-            return found;
+        return found;
     }
 
-    void Heal()
+    void WakeBridgeBoss(Vec2 player)
+    {
+        const auto& map = SharedWorldMap();
+        if (!map.bridgeQuest || map.timber < 3 || map.rope < 2 || map.bridgeBossDefeated ||
+            WorldMap::Distance(player, {163, 120}) > 13)
+            return;
+        for (auto* u : units)
+            if (u->bridgeBoss && !u->active && u->kind == Kind::Enemy)
+            {
+                u->home = u->LocalPosition() = {player.x < 159 ? 162.0f : 155.0f, 120};
+                u->active = true;
+            }
+    }
+
+    void Heal(bool tutorial = false)
     {
         if (!Journey().medicineEquipped || stats.hp <= 0 || medicine <= 0 ||
-            stats.hp == stats.maxHp)
+            (!tutorial && stats.hp == stats.maxHp))
             return;
         --medicine;
         stats.hp = (std::min)(stats.maxHp, stats.hp + 45);
@@ -264,6 +277,7 @@ public:
 
     void Respawn(Vec2& player)
     {
+        damageTaken = false;
         player = SharedWorldMap().Chapter1Spawn();
         stats.hp = stats.maxHp;
         invulnerable = 3;
@@ -347,11 +361,16 @@ public:
         }
         const auto& map = SharedWorldMap();
         m_PathTimer -= dt;
-        if (m_PathTimer <= 0)
+        // Only build the shared navigation field when direct movement is obstructed.
+        auto detour = [&](Vec2 from)
         {
-            BuildPaths(player);
-            m_PathTimer = 0.4f;
-        }
+            if (m_PathTimer <= 0)
+            {
+                BuildPaths(player);
+                m_PathTimer = 0.4f;
+            }
+            return PathGoal(from);
+        };
         for (Unit* u : units)
         {
             if (!u->active)
@@ -366,7 +385,7 @@ public:
                         Vec2 before = u->LocalPosition();
                         Vec2 goal = SharedWorldMap().ClearLine(before, player, CharacterRadius(*u))
                                         ? player
-                                        : PathGoal(before);
+                                        : detour(before);
                         Vec2 d = Direction(before, goal);
                         float distance = WorldMap::Distance(before, player);
                         float step = (std::min)((std::max)(0.0f, distance - 1.1f), dt * 4.1f);
@@ -404,6 +423,9 @@ public:
                 u->cooldown = (std::max)(0.0f, u->cooldown - dt);
                 u->flash = (std::max)(0.0f, u->flash - dt);
                 bool aggressive = IsChasing(*u, player);
+                if (u->guard && !aggressive)
+                    continue;
+                u->guard = false;
                 u->upright = aggressive ? (std::max)(0.0f, u->upright - dt * 4)
                                         : (std::min)(1.0f, u->upright + dt * 2);
                 Vec2 before = u->LocalPosition();
@@ -443,7 +465,7 @@ public:
                     Vec2 goal = aggressive ? player : u->wanderTarget;
                     if (aggressive &&
                         !map.ClearLine(u->LocalPosition(), player, CharacterRadius(*u)))
-                        goal = PathGoal(u->LocalPosition());
+                        goal = detour(u->LocalPosition());
                     Vec2 d = Direction(u->LocalPosition(), goal);
                     float speed = aggressive ? (1.0f * 36 / 28) : (0.55f * 36 / 28);
                     float remaining = WorldMap::Distance(u->LocalPosition(), goal);
@@ -472,6 +494,7 @@ public:
                     u->cooldown <= 0 && invulnerable <= 0 &&
                     map.ClearLine(u->LocalPosition(), player))
                 {
+                    damageTaken = true;
                     stats.hp =
                         (std::max)(0,
                                    stats.hp -
@@ -664,7 +687,7 @@ public:
                         trail ? 0.11f : 1.0f);
     }
 
-    void EnsureForestTargets()
+    template <class Visible> void EnsureForestTargets(Visible visible)
     {
         const auto& map = SharedWorldMap();
         int alive = 0;
@@ -677,7 +700,7 @@ public:
             {
                 Vec2 p{float(x), float(y)};
                 float d = WorldMap::Distance(p, map.villages[0].center);
-                bool clear = d > 21 && d < 40 && map.Walkable(p, 0.8f);
+                bool clear = d > 21 && d < 44 && !visible(p) && map.Walkable(p, 0.8f);
                 for (auto* u : units)
                     if (u->active && WorldMap::Distance(p, u->LocalPosition()) < 2)
                         clear = false;
@@ -753,8 +776,8 @@ private:
                 if (i == 1 && n == 4)
                 {
                     npc.leo = true;
-                    npc.LocalPosition() = map.ruinReward;
-                    npc.home = map.ruinReward;
+                    npc.LocalPosition() = {map.ruinReward.x - 4, map.ruinReward.y};
+                    npc.home = npc.LocalPosition();
                 }
                 npc.village = i;
             }
@@ -762,7 +785,10 @@ private:
         Unit& boss = Add(Kind::Enemy, {158, 120});
         boss.bridgeBoss = true;
         boss.hp = 360;
-        boss.active = !map.bridgeBossDefeated;
+        boss.active = false;
+        Vec2 sentry = map.Chapter1Spawn();
+        sentry.x += 5.6f;
+        Add(Kind::Enemy, sentry).guard = true;
         int questEnemies = 0;
         for (int y = 26; y < 99 && questEnemies < 14; y += 5)
             for (int x = 32; x < 109 && questEnemies < 14; x += 5)
@@ -784,6 +810,8 @@ private:
                 Add(Kind::Merchant, p);
             }
         }
+        for (Vec2 p : {Vec2{86, 55}, Vec2{105, 121}, Vec2{104, 255}})
+            Add(Kind::Merchant, p);
         for (Vec2 p : map.lootSites)
             if (map.Walkable(p, 0.28f))
                 Add(Kind::Loot, p).medicine = random() % 3 == 0;
