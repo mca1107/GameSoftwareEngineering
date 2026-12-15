@@ -15,6 +15,7 @@ but WITHOUT ANY WARRANTY.
 #include "Chapter1.h"
 #include "Chapter2.h"
 #include "Wilderness.h"
+#include "MonitoringServer.h"
 #include "Dependencies/freeglut.h"
 #include <windows.h>
 #include <memory>
@@ -44,6 +45,7 @@ Actor& inventoryActor = applicationScene.Root().CreateChild<Actor>("Inventory");
 Actor& questActor = applicationScene.Root().CreateChild<Actor>("QuestJournal");
 Actor& pauseActor = applicationScene.Root().CreateChild<Actor>("Pause");
 Actor& wildernessActor = applicationScene.Root().CreateChild<Actor>("Wilderness");
+MonitoringServer monitoringServer;
 InventoryViewState inventoryView;
 std::unique_ptr<Renderer> renderer;
 std::unique_ptr<Chapter1> chapter1;
@@ -101,6 +103,7 @@ unsigned char Normalize(unsigned char key)
 
 void Close()
 {
+    monitoringServer.Stop();
     chapter1.reset();
     chapter2.reset();
     wilderness.reset();
@@ -602,6 +605,123 @@ void MouseMove(int x, int y)
     glutPostRedisplay();
 }
 
+std::string MonitoringUtf8(const std::wstring& value)
+{
+    if (value.empty())
+    {
+        return {};
+    }
+    int size = WideCharToMultiByte(
+        CP_UTF8, 0, value.data(), int(value.size()), nullptr, 0, nullptr, nullptr);
+    if (size <= 0)
+    {
+        return {};
+    }
+    std::string result(size, '\0');
+    WideCharToMultiByte(
+        CP_UTF8, 0, value.data(), int(value.size()), &result[0], size, nullptr, nullptr);
+    return result;
+}
+
+void PublishMonitoring()
+{
+    static auto next = std::chrono::steady_clock::time_point{};
+    static std::uint64_t sequence = 0;
+    auto now = std::chrono::steady_clock::now();
+    if (now < next)
+    {
+        return;
+    }
+    next = now + std::chrono::milliseconds(250);
+    std::vector<MonitoringStage> stages(2);
+    stages[0].id = 0;
+    stages[0].name = "야생 지대 · 서쪽";
+    stages[1].id = 1;
+    stages[1].name = "모험의 시작";
+    if (chapter1)
+    {
+        stages[1] = chapter1->Monitoring();
+    }
+    if (wilderness)
+    {
+        stages[0] = wilderness->MonitoringField();
+    }
+    stages[0].status = SharedWorldMap().trailFinished ? "방문 완료"
+                       : wilderness && Journey().activeRegion == 0 ? "방문 중"
+                       : SharedWorldMap().trailQuest ? "방문 완료" : "미방문";
+    stages[1].status = Journey().Completed(1) ? "방문 완료"
+                       : Journey().Visited(1) ? "방문 중"
+                                              : "미방문";
+    const char* state = screen == Screen::Playing  ? "게임"
+                        : screen == Screen::Main   ? "메인화면"
+                        : screen == Screen::Paused ? "일시정지"
+                                                   : screen == Screen::Quest   ? "퀘스트"
+                                                   : "인벤토리";
+    int monitoringRegion = sessionStarted ? Journey().activeRegion : -1;
+    if (wilderness)
+    {
+        const auto villages = wilderness->MonitoringVillages();
+        stages.insert(stages.end(), villages.begin(), villages.end());
+        if (sessionStarted && Journey().activeRegion == 0 && wilderness->CurrentVillage() >= 0)
+        {
+            monitoringRegion = 9 + wilderness->CurrentVillage();
+        }
+    }
+    bool running =
+        screen == Screen::Playing && (!gameWindow || GetForegroundWindow() == gameWindow);
+    auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+                         std::chrono::system_clock::now().time_since_epoch())
+                         .count();
+    MonitoringPlayer player;
+    MonitoringProgress progress;
+    progress.started = sessionStarted;
+    progress.objective = !sessionStarted               ? "게임 시작 전"
+                         : chapter1                    ? chapter1->MonitoringQuest()
+                         : Journey().activeRegion == 0 ? "야생 지대 탐험"
+                                                       : "지역 스토리 미구현";
+    const auto& map = SharedWorldMap();
+    auto addQuest = [&](const wchar_t* title, bool accepted, bool done)
+    {
+        auto& list = done       ? progress.completedQuests
+                     : accepted ? progress.activeQuests
+                                : progress.availableQuests;
+        list.push_back(MonitoringUtf8(title));
+    };
+    addQuest(L"지도의 길을 따라가기", map.trailQuest, map.trailFinished || (map.bridgeQuest && !map.bridgeRepaired));
+    addQuest(L"다리 수리하기", map.bridgeQuest, map.bridgeRepaired);
+    QuestJournal journal;
+    for (int id : {1, 2})
+        addQuest(journal.Title(id), journal.Accepted(id), journal.Done(id));
+    progress.visited = Journey().visited;
+    progress.completed = Journey().completed;
+    progress.mapPieces = Journey().mapPieces;
+    progress.ending = Journey().ending == JourneyEnding::Happy ? "해피엔딩"
+                      : Journey().ending == JourneyEnding::Bad ? "배드엔딩"
+                                                               : "미정";
+    if (sessionStarted && (chapter1 || chapter2 || wilderness))
+    {
+        const auto status = CurrentStatus();
+        player.available = true;
+        player.level = status.level;
+        player.experience = status.experience;
+        player.nextLevelExperience = status.level < RpgProgression::MaxLevel
+                                         ? RpgProgression::Threshold(status.level + 1)
+                                         : 0;
+        player.hp = status.hp;
+        player.maxHp = status.maxHp;
+        player.attack = status.attack;
+        player.defense = status.defense;
+        player.skills.assign(status.skillsUnlocked.begin(),
+                             status.skillsUnlocked.begin() + status.skillCount);
+        player.items = status.items;
+        player.effects = MonitoringUtf8(status.effects);
+        player.sampleEffect = status.showSampleEffect;
+        progress.mapPieces |= status.mapPieces;
+    }
+    monitoringServer.Publish(MonitoringJson(
+        stages, ++sequence, timestamp, state, monitoringRegion, running, player, progress));
+}
+
 void Tick(int)
 {
     ProfileScope profileScope(ProfileMetric::AppUpdate);
@@ -637,6 +757,7 @@ void Tick(int)
     }
     if (screen == Screen::Playing && (chapter1 || chapter2 || wilderness))
         (void)CurrentStatus(); // Record acquisition order even when the inventory is closed.
+    PublishMonitoring();
     glutPostRedisplay();
     glutTimerFunc(16, Tick, 0);
 }
@@ -686,6 +807,8 @@ int main(int argc, char** argv)
         return 1;
     }
     screen = Screen::Main;
+    PublishMonitoring();
+    monitoringServer.Start();
     glutDisplayFunc(Display);
     glutReshapeFunc(Resize);
     glutKeyboardFunc(KeyDown);
@@ -700,5 +823,6 @@ int main(int argc, char** argv)
     glutTimerFunc(16, Tick, 0);
     glutMainLoop();
     Profiler::Get().Shutdown();
+    monitoringServer.Stop();
     return 0;
 }
