@@ -589,7 +589,7 @@ inline void DrawInventoryPanel(Renderer& r,
             L"끊어진 다리를 수리하는 데 필요한 통나무다. 다리를 고치려면 세 개가 필요하다.",
             L"끊어진 다리를 수리하는 데 필요한 로프다. 통나무를 묶으려면 두 개가 필요하다.",
             L"거점에서 나올 때 챙겨 온 도끼",
-            L"다리를 수리하기 직전에 마주친 거대한 크리처가 남긴 아이템이다."};
+            L"다리 앞에서 마주친 거대 크리처가 남긴 송곳니이다. 이런 크리처는 처음 보는데, 정체가 뭘까?"};
         DrawWrappedInfo(r, x + 22, y + 60, panelWidth - 44, descriptions[view.selectedItem]);
     }
 }

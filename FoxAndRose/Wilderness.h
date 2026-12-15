@@ -329,6 +329,8 @@ public:
                 }
                 else if (map.RepairBridge())
                 {
+                    journal.tracked = 0;
+                    journal.Refresh();
                     m_QuestLine = L"'다 고쳤어. 이제 강을 건널 수 있겠네.'";
                 }
                 else
@@ -479,7 +481,10 @@ public:
             const Vec2 guardian = Project(m_Combat.arenaCenter);
             const bool inView =
                 guardian.x >= 0 && guardian.x < m_Width && guardian.y >= 0 && guardian.y < m_Height;
-            if (m_Combat.ObserveBridgeBoss(position, inView))
+            // Invert the isometric projection at the farthest viewport corner, plus mesh padding.
+            const float spawnDistance = std::hypot(m_Width * 0.5f, m_Height * 1.06f) *
+                                            0.707107f / m_Scale + 10.0f;
+            if (m_Combat.ObserveBridgeBoss(position, inView, spawnDistance))
             {
                 StartLesson(4);
                 return;
@@ -489,6 +494,7 @@ public:
                 position.y <= 124)
             {
                 m_Arrived = true;
+                SharedWorldMap().trailFinished = true;
                 moving = m_Running = false;
             }
         }
@@ -1548,8 +1554,10 @@ private:
             r.Text(m_Width * 0.5f, m_Height - 68, m_Combat.notice, {0.95f, 0.8f, 0.5f}, 0.8f, true);
         if (m_MerchantDialogue != MerchantDialogue::None)
         {
+            const Color dialogBackground{0.025f, 0.05f, 0.04f, 0.97f};
+            const Color dialogText{0.92f, 0.91f, 0.82f};
             float top = m_Height - 230.0f;
-            r.Rect(24, top, m_Width - 48.0f, 210, {0.025f, 0.05f, 0.04f, 0.97f});
+            r.Rect(24, top, m_Width - 48.0f, 210, dialogBackground);
             r.Text(48, top + 20, L"떠돌이 상인", {0.94f, 0.79f, 0.45f}, 1.1f);
             bool offer = m_MerchantDialogue == MerchantDialogue::Offer;
             std::wstring message = offer
@@ -1559,18 +1567,18 @@ private:
             auto rows = r.WrapText(L"\"" + message + L"\"", m_Width - 136.0f, 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
             {
-                r.Text(48, top + 62 + i * 28, rows[i], {0.92f, 0.91f, 0.82f}, 0.95f);
+                r.Text(48, top + 62 + i * 28, rows[i], dialogText, 0.95f);
             }
             if (offer)
             {
                 for (int i = 0; i < 2; ++i)
                 {
                     float y = MerchantChoicesTop() + 16 + i * 48;
-                    r.Rect(m_Width - 212.0f, y, 164, 38, {0.28f, 0.34f, 0.25f});
+                    r.Rect(m_Width - 212.0f, y, 164, 38, dialogBackground);
                     r.Text(m_Width - 130.0f,
                            y + 19,
                            i == 0 ? L"거래한다" : L"거래하지 않는다",
-                           {0.96f, 0.88f, 0.68f},
+                           dialogText,
                            0.8f,
                            true,
                            true);

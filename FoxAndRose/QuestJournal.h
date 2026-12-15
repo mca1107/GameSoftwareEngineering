@@ -44,7 +44,7 @@ public:
     {
         return id == 1   ? SharedWorldMap().forestQuest == 2
                : id == 2 ? SharedWorldMap().rescueQuest == 3
-                         : id == 0 && SharedWorldMap().bridgeRepaired;
+                         : id == 0 && SharedWorldMap().trailFinished;
     }
 
     void Refresh()
@@ -65,7 +65,7 @@ public:
             return L"솔그늘 마을 주변의 크리처 사냥하기";
         if (id == 2)
             return L"물버들 마을 근처에서 어린아이 찾기";
-        return SharedWorldMap().bridgeQuest ? L"다리 수리하기" : L"지도의 길을 따라가기";
+        return SharedWorldMap().bridgeQuest && !SharedWorldMap().bridgeRepaired ? L"다리 수리하기" : L"지도의 길을 따라가기";
     }
 
     const wchar_t* Description(int id) const
@@ -75,6 +75,8 @@ public:
                    L"돌아가자.";
         if (id == 2)
             return L"마을 근처 폐허에서 레오를 찾아 할아버지에게 안전하게 데려가자.";
+        if (SharedWorldMap().bridgeRepaired)
+            return L"다리를 수리했다. 강을 건너 지도에 그려진 길을 따라가 보자.";
         if (!SharedWorldMap().bridgeQuest)
         {
             return L"거점을 나왔다. 지도에 그려진 길을 따라가 보자.";
@@ -94,18 +96,16 @@ public:
             return Done(id)               ? L"완료"
                    : map.rescueQuest == 2 ? L"레오를 데리고 할아버지에게 돌아가기"
                                           : L"폐허에서 레오를 찾아 말 걸기";
+        if (map.bridgeRepaired)
+            return Done(id) ? L"완료" : L"수리한 다리를 건너기";
         if (!map.bridgeQuest)
         {
             return L"지도에 표시된 길을 따라 이동하기";
         }
-        if (Done(id))
-        {
-            return L"완료";
-        }
         if (map.timber >= 3 && map.rope >= 2)
         {
             return map.bridgeBossDefeated ? L"다리로 이동해 수리하기"
-                                          : L"다리 앞의 보스 크리처 처치하기";
+                                          : L"다리 앞의 거대 크리처 처치하기";
         }
         return L"통나무 " + std::to_wstring(map.timber) + L"/3 · 로프 " +
                std::to_wstring(map.rope) + L"/2";

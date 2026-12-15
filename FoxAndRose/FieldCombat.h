@@ -137,6 +137,7 @@ public:
                          hasFang ? 1 : 0}};
         result.mapPieces = Journey().mapPieces;
         result.showSampleEffect = false;
+        result.skillCount = 1;
         result.skillsUnlocked[0] = Journey().dashUnlocked;
         return result;
     }
@@ -146,6 +147,12 @@ public:
         return unit.bridgeBoss ? 0.8f : unit.bear ? 0.75f : 1.0f;
     }
 
+    // Tiger torso, excluding the tail. Resource meshes use 28 pixels per world unit.
+    static float BossRadius(const Unit& unit)
+    {
+        return 0.5f * 70 * CreatureScale(unit) / 28;
+    }
+
     static float CharacterRadius(const Unit& unit)
     {
         // Ground-plane torso radius, calibrated to the rendered mesh (Bear at 75% scale).
@@ -153,7 +160,7 @@ public:
         {
             return 0.185f;
         }
-        return unit.kind == Kind::Enemy ? (unit.bridgeBoss ? 0.415f
+        return unit.kind == Kind::Enemy ? (unit.bridgeBoss ? BossRadius(unit)
                                            : unit.bear     ? 0.75f
                                                            : 0.52f)
                                         : 0.37f;
@@ -314,15 +321,18 @@ public:
     }
 
     // Discovery is a camera event. Detection is a separate, shorter-range AI event.
-    bool ObserveBridgeBoss(Vec2 player, bool inView)
+    bool ObserveBridgeBoss(Vec2 player, bool inView, float spawnDistance)
     {
         const auto& map = SharedWorldMap();
         auto& boss = *bridgeGuardian;
-        if (bossState == BossState::Hidden && inView &&
-            WorldMap::Distance(player, arenaCenter) <= 15 && map.bridgeQuest && map.timber >= 3 &&
-            map.rope >= 2 && !map.bridgeBossDefeated)
+        const float distance = WorldMap::Distance(player, arenaCenter);
+        if (bossState == BossState::Hidden)
         {
-            boss.active = true;
+            if (distance <= spawnDistance && map.bridgeQuest && map.timber >= 3 &&
+                map.rope >= 2 && !map.bridgeBossDefeated)
+                boss.active = true;
+            if (!boss.active || !inView || distance > 15)
+                return false;
             bossState = BossState::Watching;
             return true;
         }
@@ -631,7 +641,9 @@ public:
             const float healthBarScale = scale;
             scale *= CreatureScale(u);
             bool alert = IsChasing(u, player);
-            r.Ellipse(screen, 16 * scale, 7 * scale, {0.02f, 0.03f, 0.02f, 0.3f});
+            const float shadow = u.bridgeBoss ? BossRadius(u) * 39.6f * healthBarScale : 16 * scale;
+            r.Ellipse(screen, shadow, shadow * (u.bridgeBoss ? 0.5f : 0.4375f),
+                      {0.02f, 0.03f, 0.02f, 0.3f});
             float top = screen.y;
             bool drawn = false;
             if (u.bridgeBoss)
@@ -710,7 +722,7 @@ public:
         else if (u.kind == Kind::FallenBoss)
         {
             float size = 70 * scale * CreatureScale(u);
-            r.Ellipse(screen, 24 * scale, 10 * scale, {0.08f, 0.06f, 0.05f, 0.5f});
+            r.Ellipse(screen, 42 * scale, 21 * scale, {0.08f, 0.06f, 0.05f, 0.5f});
             const int frame = (std::min)(7, int((1 - u.life / FallDuration) * 8));
             const std::string pose =
                 u.life > 0 ? "Tiger/Death/" + std::to_string(frame) : "Tiger/Fallen";
@@ -872,7 +884,7 @@ private:
         boss.hp = BossHp;
         boss.active = false;
         Vec2 sentry = map.Chapter1Spawn();
-        sentry.x += 5.6f;
+        sentry.x += 6.3f;
         Add(Kind::Enemy, sentry).guard = true;
         int questEnemies = 0;
         for (int y = 26; y < 99 && questEnemies < 14; y += 5)

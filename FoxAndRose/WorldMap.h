@@ -100,6 +100,7 @@ struct WorldMap
     Vec2 bridge{170, 120}, ruinReward{55, 294};
     std::array<Vec2, 2> logs{};
     std::array<bool, 5> rewards{};
+    bool trailFinished = false;
     bool trailQuest = false, bridgeQuest = false, bridgeRepaired = false;
     bool bridgeBossDefeated = false;
     int timber = 0, rope = 0;
@@ -382,7 +383,7 @@ struct WorldMap
     void Generate(unsigned)
     {
         seed = 20261202;
-        trailQuest = bridgeQuest = bridgeRepaired = false;
+        trailFinished = trailQuest = bridgeQuest = bridgeRepaired = false;
         bridgeBossDefeated = false;
         timber = rope = 0;
         rewards.fill(false);
