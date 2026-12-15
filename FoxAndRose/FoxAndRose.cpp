@@ -342,15 +342,17 @@ void KeyDown(unsigned char key, int, int)
         return;
     }
     key = Normalize(key);
+    const bool field = !chapter1 && !chapter2 && wilderness && !wilderness->region;
+    if (screen == Screen::Playing && field && SharedWorldMap().trailFinished && key != 27)
+        return;
     if (keys[key])
     {
         return;
     }
     keys[key] = true;
-    if (key == 'q' && (screen == Screen::Playing || screen == Screen::Quest) && wilderness)
+    if (key == 'q' && field && (screen == Screen::Playing || screen == Screen::Quest))
     {
-        if (screen == Screen::Playing && ((!chapter1 && wilderness->DialogueActive()) ||
-                                          (chapter1 && chapter1->DialogueActive())))
+        if (screen == Screen::Playing && !wilderness->CanAct())
         {
             return;
         }
@@ -359,7 +361,7 @@ void KeyDown(unsigned char key, int, int)
         keys['q'] = true;
         return;
     }
-    if (key == 'v' && screen == Screen::Playing && !chapter1 && wilderness)
+    if (key == 'v' && screen == Screen::Playing && field && wilderness->CanAct())
     {
         wilderness->journal.guidance = !wilderness->journal.guidance;
         return;
