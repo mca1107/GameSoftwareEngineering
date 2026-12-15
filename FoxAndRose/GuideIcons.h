@@ -10,6 +10,7 @@ enum class GoalIcon
     Store,
     Sound,
     Talk,
+    Hunt,
     Depart
 };
 
@@ -40,7 +41,21 @@ inline void DrawMouseGuide(Renderer& r, Vec2 p, bool rightButton = false)
 inline void DrawGoalIcon(Renderer& r, Vec2 p, GoalIcon icon)
 {
     const Color gold{1, 0.84f, 0.35f};
-    if (icon == GoalIcon::Sound)
+    if (icon == GoalIcon::Hunt)
+    {
+        for (float sign : {-1.0f, 1.0f})
+        {
+            auto q = [&](float x, float y)
+            {
+                return Vec2{p.x + sign * x, p.y + y};
+            };
+            r.Line(q(-15, 15), q(12, -12), 4, gold);
+            r.Triangle(q(7, -13), q(15, -15), q(13, -7), gold);
+            r.Line(q(-13, 4), q(-4, 13), 3, gold);
+            r.Line(q(-17, 13), q(-13, 17), 3, gold);
+        }
+    }
+    else if (icon == GoalIcon::Sound)
     {
         r.Line({p.x + 3, p.y - 13}, {p.x + 3, p.y + 9}, 3, gold);
         r.Line({p.x + 3, p.y - 13}, {p.x + 13, p.y - 9}, 4, gold);

@@ -179,23 +179,41 @@ public:
         r.Text(l.right, l.y + 22, L"수락한 퀘스트", {0.97f, 0.84f, 0.55f}, 0.9f);
         float leftWidth = l.w * 0.48f - 32;
         r.Rect(l.x + 20, l.listY, leftWidth, l.h - 112, {0.085f, 0.10f, 0.17f});
-        auto paragraph = [&](float x, float y, float w, const std::wstring& text, float size)
+        auto paragraph =
+            [&](float x, float y, float w, const std::wstring& text, float size, float room)
         {
+            room = (std::max)(1.0f, room);
             auto rows = r.WrapText(text, w, size);
-            for (size_t i = 0; i < rows.size(); ++i)
+            while (size > 0.4f && rows.size() * size * 27 > room)
             {
-                r.Text(x, y + i * 25, rows[i], Color(), size);
+                size -= 0.05f;
+                rows = r.WrapText(text, w, size);
             }
+            if (!rows.empty())
+                size = (std::min)(size, room / (27.0f * rows.size()));
+            for (size_t i = 0; i < rows.size(); ++i)
+                r.Text(x, y + i * 27 * size, rows[i], Color(), size);
         };
         if (Accepted(tracked))
         {
-            paragraph(l.x + 36, l.listY + 24, leftWidth - 32, Title(tracked), 1);
-            paragraph(l.x + 36, l.listY + 95, leftWidth - 32, Description(tracked), 0.8f);
-            paragraph(l.x + 36, l.listY + l.h - 260, leftWidth - 32, Condition(tracked), 0.75f);
+            paragraph(l.x + 36, l.listY + 24, leftWidth - 32, Title(tracked), 1, 66);
+            paragraph(l.x + 36,
+                      l.listY + 95,
+                      leftWidth - 32,
+                      Description(tracked),
+                      0.8f,
+                      (l.h - 112) * 0.7f - 100);
+            paragraph(l.x + 36,
+                      l.listY + (l.h - 112) * 0.7f,
+                      leftWidth - 32,
+                      Condition(tracked),
+                      0.75f,
+                      (l.h - 112) * 0.28f);
         }
         else
         {
-            paragraph(l.x + 36, l.listY + 24, leftWidth - 32, L"수락한 퀘스트가 없습니다.", 0.8f);
+            paragraph(
+                l.x + 36, l.listY + 24, leftWidth - 32, L"수락한 퀘스트가 없습니다.", 0.8f, 70);
         }
         auto list = Others();
         for (int row = 0; row < 3 && row + scroll < int(list.size()); ++row)
@@ -203,8 +221,13 @@ public:
             int id = list[row + scroll];
             float top = l.listY + row * l.card;
             r.Rect(l.right, top, l.x + l.w - 24 - l.right, l.card - 12, {0.085f, 0.10f, 0.17f});
-            paragraph(l.right + 14, top + 16, l.x + l.w - 132 - l.right, Title(id), 0.75f);
-            paragraph(l.right + 14, top + 65, l.x + l.w - 48 - l.right, Condition(id), 0.65f);
+            paragraph(l.right + 14, top + 9, l.x + l.w - 140 - l.right, Title(id), 0.75f, 48);
+            paragraph(l.right + 14,
+                      top + 58,
+                      l.x + l.w - 56 - l.right,
+                      Condition(id),
+                      0.65f,
+                      l.card - 74);
             r.Rect(l.x + l.w - 112, top + 20, 74, 35, {0.38f, 0.43f, 0.29f});
             r.Text(l.x + l.w - 75, top + 37.5f, L"추적", Color(), 0.8f, true, true);
         }

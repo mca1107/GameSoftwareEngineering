@@ -22,6 +22,7 @@ struct MonitoringProgress
     unsigned visited = 0, completed = 0, mapPieces = 0;
     std::string ending;
     std::string objective;
+    std::vector<std::string> completedQuests, activeQuests, availableQuests;
 };
 
 struct MonitoringNpc
@@ -140,6 +141,21 @@ inline std::string MonitoringJson(const std::vector<MonitoringStage>& stages,
         << ",\"completed\":" << (progress.completed & 255u)
         << ",\"mapPieces\":" << (progress.mapPieces & 255u)
         << ",\"ending\":" << MonitoringQuote(progress.ending)
-        << ",\"objective\":" << MonitoringQuote(progress.objective) << "}}";
+        << ",\"objective\":" << MonitoringQuote(progress.objective);
+    auto quests = [&](const char* key, const std::vector<std::string>& names)
+    {
+        out << ",\"" << key << "\":[";
+        for (size_t i = 0; i < names.size(); ++i)
+        {
+            if (i)
+                out << ',';
+            out << MonitoringQuote(names[i]);
+        }
+        out << ']';
+    };
+    quests("completedQuests", progress.completedQuests);
+    quests("activeQuests", progress.activeQuests);
+    quests("availableQuests", progress.availableQuests);
+    out << "}}";
     return out.str();
 }

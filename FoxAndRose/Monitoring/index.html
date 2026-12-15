@@ -10,7 +10,13 @@ h1 { font-size: 25px; margin-bottom: 12px; }
 p { line-height: 1.7; }
 #connection { color: #e8c987; }
 #summary { padding: 18px; background: #253b35; border-radius: 8px; font-size: 19px; }
-#stages { display: grid; grid-template-columns: repeat(auto-fit,minmax(290px,1fr)); gap: 16px; }
+#stages, .west-zones { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+#stages > .west { grid-column: 1 / -1; min-height: 280px; }
+.west-zones { grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.west-zones article { background: #14211e; padding: 16px; }
+.west-zones h3 { margin: 0; color: #e8c987; }
+.future { display: grid; place-items: center; text-align: center; border-style: dashed; }
+@media (max-width: 600px) { #stages { grid-template-columns: 1fr; } }
 article { background: #1b2926; border: 1px solid #354b43; border-radius: 8px; padding: 20px; }
 article.current { border-color: #d9b873; }
 h2 { font-size: 19px; margin: 0 0 12px; color: #e8c987; }
@@ -101,25 +107,34 @@ function render(data) {
         throw new Error("플레이어/진행 정보 형식 오류");
     }
     renderDetails(data);
-    const fragment = document.createDocumentFragment();
-    for (const stage of data.stages) {
-        if (!Array.isArray(stage.npcs)) throw new Error("NPC 목록 형식 오류");
-        const card = text("article", "", stage.id === data.activeStage ? "current" : "");
-        card.append(text("h2", (stage.id >= 9 ? "일반 마을 " + (stage.id - 8) : "Stage " + stage.id) + " : " + stage.status));
-        card.append(text("p", stage.name + (stage.loaded ? " · 생성됨" : " · 아직 생성되지 않음"), "meta"));
-        if (stage.atmosphere) {
-            card.append(text("p", "분위기: " + stage.atmosphere));
-            card.append(text("p", "건물 " + stage.buildingCount + "채"));
-        }
-        for (const npc of stage.npcs) {
-            card.append(text("p", npc.name + " : " + npc.status, "npc"));
-        }
-        if (!stage.npcs.length) card.append(text("p", "생성된 NPC 없음", "meta"));
-        card.append(text("p", "NPC는 총 " + stage.npcCount + "명, 몬스터는 총 " + stage.monsterCount + "마리"));
-        fragment.append(card);
+    const field = data.stages.find(s => s.id === 0);
+    const home = data.stages.find(s => s.id === 1);
+    const zones = [field, ...data.stages.filter(s => s.id >= 9)];
+    function area(stage, title, heading) {
+        const node = text("article", "", stage.id === data.activeStage ? "current" : "");
+        node.append(text(heading, title), text("p", stage.status, "meta"));
+        if (stage.atmosphere)
+            node.append(text("p", stage.atmosphere + " · 건물 " + stage.buildingCount + "채", "meta"));
+        for (const npc of stage.npcs)
+            node.append(text("p", npc.name + " · " + npc.status, "npc"));
+        node.append(text("p", stage.loaded ? counts([stage]) : "아직 생성되지 않음", "meta"));
+        return node;
     }
-    stages.replaceChildren(fragment);
-    summary.textContent = "NPC는 총 " + data.npcCount + "명, 몬스터는 총 " + data.monsterCount + "마리";
+    function counts(list) {
+        const sum = key => list.reduce((total, s) => total + s[key], 0);
+        return "NPC " + sum("npcCount") + "명 · 몬스터 " + sum("monsterCount") + "마리";
+    }
+    const active = zones.some(s => s.id === data.activeStage);
+    const west = text("article", "", active ? "west current" : "west");
+    west.append(text("h2", "야생맵 · 서쪽 지역"), text("p", field.status + " · " + counts(zones)));
+    const grid = text("div", "", "west-zones");
+    for (const zone of zones)
+        grid.append(area(zone, zone === field ? "마을 외곽" : zone.name, "h3"));
+    west.append(grid);
+    const future = text("article", "", "future");
+    future.append(text("p", "챕터 2 이후의 맵 정보는 추후 추가될 예정입니다.", "meta"));
+    stages.replaceChildren(west, area(home, "챕터 1 · " + home.name, "h2"), future);
+    summary.textContent = "전체 · " + counts([...zones, home]);
     const state = data.simulationRunning ? "진행 중" : "정지 중";
     connection.textContent = "연결됨 · " + data.screen + " · " + state +
         " · 갱신 " + new Date(data.timestampMs).toLocaleTimeString("ko-KR");
@@ -165,7 +180,9 @@ function renderDetails(data) {
                 '<path d="M13 24h22M24 13v22" stroke="currentColor" stroke-width="6"/>'
             ];
             p.skills.forEach((open, i) => {
-                const description = (i === 0 ? "대쉬\nShift를 누르고 이동하면 스태미나를 소모해 이동 속도 1.5배" : "스킬" + (i + 1)) + (open ? "" : "\n잠김");
+                const name = i === 0 ? "대쉬" : "스킬" + (i + 1);
+                const description = open && i === 0
+                    ? name + "\nShift를 누르고 이동하면 스태미나를 소모해 이동 속도 1.5배" : name;
                 const icon = statusIcon("", description, !open);
                 const artwork = document.createElement("span");
                 artwork.innerHTML = '<svg viewBox="0 0 48 48" width="44" height="44" fill="currentColor" aria-hidden="true">' + paths[i] + '</svg>';
@@ -209,13 +226,17 @@ function renderDetails(data) {
         const bit = 1 << (i - 1);
         if (progress.mapPieces & bit) collected.push(i);
     }
+    const questCard = (title, names) => card(title, names?.length ? names : ["없음"]);
     const current = data.stages.find(stage => stage.id === data.activeStage);
     document.getElementById("progress").replaceChildren(
         card("현재 여정", ["진행 여부: " + (!progress.started ? "게임 시작 전" : progress.ending !== "미정" ? "종료" : "진행 중"),
             "현재 지역: " + (current ? current.name : "없음"),
             "엔딩: " + progress.ending]),
         card("지도 조각", ["수집: " + collected.length + " / 8",
-            collected.length ? "획득 조각: " + collected.join(", ") : "획득한 지도 조각 없음"]));
+            collected.length ? "획득 조각: " + collected.join(", ") : "획득한 지도 조각 없음"]),
+        questCard("완료한 퀘스트", progress.completedQuests),
+        questCard("진행 중인 퀘스트", progress.activeQuests),
+        questCard("수락하지 않은 퀘스트", progress.availableQuests));
 }
 function meter(value, maximum, label, kind = "") {
     const bar = text("div", "", "meter " + kind);
@@ -234,7 +255,7 @@ function statusIcon(symbol, description, locked = false) {
     icon.tabIndex = 0;
     icon.setAttribute("role", "img");
     icon.setAttribute("aria-label", description);
-    if (locked) icon.append(text("span", "잠김", "lock"));
+    if (locked) icon.append(text("span", "🔒", "lock"));
     icon.append(text("span", description, "icon-tip"));
     return icon;
 }

@@ -461,6 +461,14 @@ void Chapter1::Update(float dt, const bool* keys)
     {
         m_BreakTime += (std::max)(0.0f, dt);
         m_BarricadeBroken = m_BreakTime >= 0.55f;
+        if (!m_BarricadeBroken)
+        {
+            const float step = (std::min)(1.0f, m_BreakTime / 0.32f);
+            m_Player.x = m_DepartureStart.x + (m_Gate.x + 1.2f - m_DepartureStart.x) * step;
+            m_Player.y = m_DepartureStart.y + (m_Gate.y - m_DepartureStart.y) * step;
+            if (step >= 1)
+                m_DepartureStart = m_Player;
+        }
         if (m_BarricadeBroken)
         {
             const float t = (std::min)(1.0f, (m_BreakTime - 0.55f) / 1.0f);
@@ -993,16 +1001,27 @@ void Chapter1::Person(Renderer& r, Vec2 position, bool player)
     Vec2 p = Project(position.x, position.y);
     const float scale = m_Scale / 30;
     r.Ellipse({p.x + 1, p.y + 2}, 9 * scale, 3.5f * scale, {0.015f, 0.025f, 0.02f, 0.28f});
-    if (player && m_Quest == Quest::Breaking && !m_BarricadeBroken)
-        r.DrawModel(Renderer::Model::Axe,
-                    {p.x, p.y - 25 * scale},
-                    scale,
-                    -1.5707963f + (std::min)(1.0f, m_BreakTime / 0.55f) * 1.5707963f);
     r.Character(p,
                 scale * 0.76f,
                 player ? m_Facing : 0,
                 player && m_Moving ? 1 + static_cast<int>(m_Walk) % 7 : 0,
                 !player);
+    if (player && m_Quest == Quest::Breaking && !m_BarricadeBroken)
+    {
+        // The world pass mirrors X. Keep the blade below the shaft on impact.
+        const float t = (std::min)(1.0f, m_BreakTime / 0.5f);
+        const float angle = -1.54f + 1.40f * t * t;
+        Vec2 grip{p.x - 10 * scale, p.y - (38 - 9 * t) * scale};
+        auto point = [&](float length, float side)
+        {
+            return Vec2{grip.x - scale * (length * std::cos(angle) - side * std::sin(angle)),
+                        grip.y + scale * (length * std::sin(angle) + side * std::cos(angle))};
+        };
+        r.Line(point(-5, 0), point(37, 0), 5 * scale, {0.46f, 0.27f, 0.13f});
+        r.Line(point(-4, -1), point(37, -1), 2 * scale, {0.72f, 0.48f, 0.23f});
+        r.Quad(point(28, -4), point(36, -4), point(40, 12), point(25, 12), {0.43f, 0.49f, 0.51f});
+        r.Quad(point(25, 12), point(40, 12), point(39, 15), point(26, 15), {0.85f, 0.88f, 0.84f});
+    }
 }
 
 void Chapter1::Draw(Renderer& r, int width, int height)

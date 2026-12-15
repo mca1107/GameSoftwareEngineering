@@ -118,14 +118,19 @@ public:
         Reveal();
     }
 
+    // First river column at the broken bridge in WorldMap.
+    static constexpr float WestBankEnd = 165.0f;
+
     MonitoringStage MonitoringField() const
     {
         MonitoringStage stage;
         stage.id = 0;
-        stage.name = "야생 지대";
+        stage.name = "야생 지대 · 서쪽";
         stage.loaded = true;
         for (const auto* unit : m_Combat.units)
         {
+            if (unit->LocalPosition().x >= WestBankEnd)
+                continue;
             if (unit->kind == FieldCombat::Kind::Merchant && unit->active && unit->village < 0)
             {
                 stage.npcs.push_back({"merchant-" + std::to_string(stage.npcs.size() + 1),
@@ -143,29 +148,6 @@ public:
         return stage;
     }
 
-    MonitoringStage MonitoringVillage2() const
-    {
-        MonitoringStage stage;
-        stage.id = 2;
-        stage.name = "왕";
-        stage.loaded = m_TestNpcsCreated;
-        if (m_TestNpcsCreated)
-        {
-            for (int i = 0; i < 2; ++i)
-            {
-                std::string state = TestNpcState(i);
-                if (region != 2)
-                {
-                    state += " (지역 비활성)";
-                }
-                stage.npcs.push_back({"test-npc-" + std::to_string(i + 1),
-                                      "테스트 NPC " + std::to_string(i + 1),
-                                      state});
-            }
-        }
-        return stage;
-    }
-
     int CurrentVillage() const
     {
         return region == 0 ? SharedWorldMap().VillageAt(position) : -1;
@@ -177,6 +159,8 @@ public:
         const auto& map = SharedWorldMap();
         for (int i = 0; i < int(map.villages.size()); ++i)
         {
+            if (map.villages[i].center.x >= WestBankEnd)
+                continue;
             MonitoringStage stage;
             stage.id = 9 + i;
             stage.name = map.villages[i].name;
@@ -188,7 +172,7 @@ public:
                                                  : "미방문";
             for (const auto* unit : m_Combat.units)
             {
-                if (!unit->active)
+                if (!unit->active || unit->LocalPosition().x >= WestBankEnd)
                 {
                     continue;
                 }
@@ -198,7 +182,7 @@ public:
                     stage.npcs.push_back(
                         {"village-" + std::to_string(i) + "-npc-" +
                              std::to_string(stage.npcs.size()),
-                         merchant ? "마을 상인" : "주민 " + std::to_string(stage.npcs.size()),
+                         merchant ? "마을 상인" : "주민 " + std::to_string(stage.npcs.size() + 1),
                          merchant ? (unit == m_TalkingMerchant ? "대화 중" : "교환 대기")
                          : region == 0 && WorldMap::Distance(position, unit->home) < 45 ? "산책 중"
                                                                                         : "대기"});
@@ -237,7 +221,13 @@ public:
             {
                 map.forestQuest = 1;
                 journal.tracked = 1;
-                m_Combat.EnsureForestTargets();
+                m_Combat.EnsureForestTargets(
+                    [this](Vec2 p)
+                    {
+                        Vec2 q = Project(p);
+                        return q.x >= -80 && q.x <= m_Width + 80 && q.y >= -20 &&
+                               q.y <= m_Height + 120;
+                    });
             }
             if (m_VillageFinish == 2)
             {
@@ -283,7 +273,7 @@ public:
                 {
                     Journey().dashUnlocked = true;
                 }
-                else
+                else if (m_Lesson == 2)
                 {
                     Journey().attackUnlocked = true;
                 }
@@ -401,7 +391,7 @@ public:
                     m_QuestLine = L"'다리가 끊어져서 건너갈 수 없네. 재료를 구해서 다리를 고쳐야 "
                                   L"할 것 같아.'";
                 }
-                else if (!map.bridgeBossDefeated)
+                else if (map.timber >= 3 && map.rope >= 2 && !map.bridgeBossDefeated)
                 {
                     m_QuestLine = L"'다리를 고치려면 먼저 저 크리처를 쓰러뜨려야 해.'";
                 }
@@ -441,7 +431,12 @@ public:
     void Heal()
     {
         if (!region && !DialogueActive())
-            m_Combat.Heal();
+        {
+            const int before = m_Combat.medicine;
+            m_Combat.Heal(m_HealingLesson && !m_HealingDone);
+            if (m_HealingLesson && m_Combat.medicine < before)
+                m_HealingDone = true;
+        }
     }
 
     bool CanAct() const
@@ -511,7 +506,7 @@ public:
                 m_Running = m_Running && moving;
                 if (Journey().Completed(1))
                 {
-                    if (Journey().attackUnlocked && m_MeleeUsed && m_RangedUsed)
+                    if (m_HealingDone)
                     {
                         m_AfterCombatDistance += travelled;
                     }
@@ -544,7 +539,7 @@ public:
                 m_VillageVisited[village] = true;
             }
             if (Journey().Completed(1) && Journey().attackUnlocked && !Journey().dashUnlocked &&
-                m_MeleeUsed && m_RangedUsed && m_AfterCombatDistance >= 3.0f)
+                m_HealingDone && m_AfterCombatDistance >= 18.0f)
             {
                 StartLesson(1);
                 return;
@@ -555,6 +550,26 @@ public:
                 StartLesson(2);
                 return;
             }
+            if (DialogueActive())
+                return;
+            if (Journey().attackUnlocked && m_MeleeUsed && m_RangedUsed && !m_HealingLesson)
+            {
+                m_HealingLesson = true;
+                auto& stats = m_Combat.stats;
+                if (!m_Combat.damageTaken)
+                    stats.hp = (std::max)(1, stats.hp - 10);
+                m_Combat.medicine = (std::max)(1, m_Combat.medicine);
+                StartLesson(3);
+                return;
+            }
+            const auto& questMap = SharedWorldMap();
+            if (questMap.timber >= 3 && questMap.rope >= 2 && !m_MaterialsAnnounced)
+            {
+                m_MaterialsAnnounced = true;
+                m_QuestLine = L"'드디어 다리를 수리할 재료를 다 모았어. 이제 다리로 돌아가자.'";
+                return;
+            }
+            m_Combat.WakeBridgeBoss(position);
             m_Combat.Update(dt, position, time);
             if (SharedWorldMap().bridgeRepaired && position.x >= 175 && position.y >= 117 &&
                 position.y <= 124)
@@ -850,7 +865,16 @@ private:
                 for (auto* u : m_Combat.units)
                     if (u->active && u->kind == FieldCombat::Kind::Enemy &&
                         WorldMap::Distance(u->LocalPosition(), map.villages[0].center) <= 45)
-                        targets.push_back({u->LocalPosition(), GoalIcon::Depart});
+                        targets.push_back({u->LocalPosition(), GoalIcon::Hunt});
+            std::sort(targets.begin(),
+                      targets.end(),
+                      [this](const auto& a, const auto& b)
+                      {
+                          return WorldMap::Distance(position, a.first) <
+                                 WorldMap::Distance(position, b.first);
+                      });
+            if (targets.size() > 10)
+                targets.resize(10);
         }
         else if (journal.tracked == 2)
             targets.push_back(
@@ -868,8 +892,10 @@ private:
                  map.timber >= 3 && map.rope >= 2)
         {
             for (const auto* u : m_Combat.units)
-                if (u->bridgeBoss && u->kind == FieldCombat::Kind::Enemy)
-                    targets.push_back({u->LocalPosition(), GoalIcon::Depart});
+                if (u->bridgeBoss && u->active && u->kind == FieldCombat::Kind::Enemy)
+                    targets.push_back({u->LocalPosition(), GoalIcon::Hunt});
+            if (targets.empty())
+                targets.push_back({{163, 120}, GoalIcon::Depart});
         }
         else if (journal.tracked == 0 && map.timber >= 3 && map.rope >= 2)
         {
@@ -892,16 +918,8 @@ private:
         for (const auto& target : targets)
         {
             Vec2 p = Project(target.first);
-            bool onScreen = p.x > 34 && p.x < m_Width - 34 && p.y > 34 && p.y < m_Height - 34 &&
-                            !(p.x < 272 && p.y < 350) &&
-                            !(Journey().attackUnlocked && p.x > m_Width - 380 && p.y < 112);
-            if (onScreen)
+            if (p.x >= 0 && p.x < m_Width && p.y >= 0 && p.y < m_Height)
             {
-                if (map.trailQuest && !map.bridgeRepaired &&
-                    WorldMap::Distance(target.first, {163, 120}) < 0.1f)
-                {
-                    continue;
-                }
                 float phase = std::fmod(time, 1.6f) / 1.6f;
                 r.Ellipse(
                     p, 25 + phase * 16, 12 + phase * 8, {1, 0.82f, 0.25f, (1 - phase) * 0.4f});
@@ -958,10 +976,11 @@ private:
         {
             return;
         }
-        bool hasItems = m_Combat.creatureHide >= 2;
+        bool hasItems = m_Combat.creatureHide >= 1 && m_Combat.scrap >= 1;
         if (trade && hasItems)
         {
-            m_Combat.creatureHide -= 2;
+            --m_Combat.creatureHide;
+            --m_Combat.scrap;
             ++m_Combat.medicine;
             m_MerchantReply = L"좋은 선택이야, 친구.";
         }
@@ -986,6 +1005,7 @@ private:
     std::array<bool, WorldMap::Width * WorldMap::Height> m_Explored{};
     bool m_Running = false;
     float m_DashDistance = 0, m_AfterCombatDistance = 0;
+    bool m_HealingLesson = false, m_HealingDone = false, m_MaterialsAnnounced = false;
     bool m_MeleeUsed = false, m_RangedUsed = false;
     int m_Lesson = 0, m_LessonPage = 0;
 
@@ -1119,14 +1139,9 @@ private:
                     r.Ellipse(p, 9, 3, {0.27f, 0.30f, 0.22f, 0.32f});
                 }
             }
-        if (!map.bridgeRepaired && map.trailQuest)
-        {
-            float phase = std::fmod(time, 1.6f) / 1.6f;
-            r.Ellipse(Project({163, 120}),
-                      30 + phase * 20,
-                      15 + phase * 10,
-                      {1, 0.82f, 0.25f, (1 - phase) * 0.45f});
-        }
+        for (int y = 210; y <= 222; ++y)
+            if (Visible({44, float(y)}, 160))
+                r.Line(Project({40, y + 0.5f}), Project({49, y + 0.5f}), 2, {0.29f, 0.19f, 0.10f});
         // Separate bank stubs leave a visible gap until the bridge has been repaired.
         for (int x = 165; x <= 174; ++x)
         {
@@ -1496,17 +1511,31 @@ private:
         if (journal.Accepted(journal.tracked))
         {
             r.Rect(14, 212, 230, 120, {0.06f, 0.10f, 0.09f, 0.92f});
-            r.Text(28, 224, journal.Title(journal.tracked), {0.96f, 0.83f, 0.48f}, 0.8f);
+            float lineY = 220;
+            for (const auto& title : r.WrapText(journal.Title(journal.tracked), 202, 0.75f))
+            {
+                r.Text(28, lineY, title, {0.96f, 0.83f, 0.48f}, 0.75f);
+                lineY += 21;
+            }
             auto rows = r.WrapText(journal.Condition(journal.tracked), 202, 0.65f);
             for (size_t i = 0; i < rows.size(); ++i)
             {
-                r.Text(28, 250 + i * 23, rows[i], Color(), 0.65f);
+                r.Text(28, lineY + i * 20, rows[i], Color(), 0.65f);
             }
             r.Text(28,
                    310,
                    journal.guidance ? L"Q 퀘스트 · V 안내 끄기" : L"Q 퀘스트 · V 안내 켜기",
                    Color(),
                    0.6f);
+        }
+        if (!journal.guidance && !DialogueActive() && CanAct() && SharedWorldMap().trailQuest &&
+            !SharedWorldMap().bridgeRepaired && Visible({163, 120}, 0))
+        {
+            float phase = std::fmod(time, 1.6f) / 1.6f;
+            r.Ellipse(Project({163, 120}),
+                      30 + phase * 20,
+                      15 + phase * 10,
+                      {1, 0.82f, 0.25f, (1 - phase) * 0.45f});
         }
         if (journal.guidance && !DialogueActive() && CanAct())
         {
@@ -1580,9 +1609,10 @@ private:
             r.Rect(24, top, m_Width - 48.0f, 210, {0.025f, 0.05f, 0.04f, 0.97f});
             r.Text(48, top + 20, L"떠돌이 상인", {0.94f, 0.79f, 0.45f}, 1.1f);
             bool offer = m_MerchantDialogue == MerchantDialogue::Offer;
-            std::wstring message = offer ? L"이봐, 회복약 필요해? 물건 몇 개만 구해다 주면 바꿔줄 "
-                                           L"수 있어. 회복약 하나에 크리처 가죽 두 개야."
-                                         : m_MerchantReply;
+            std::wstring message = offer
+                                       ? L"이봐, 회복약 필요해? 물건 몇 개만 구해다 주면 바꿔줄 "
+                                         L"수 있어. 회복약 하나에 고철 한 개와 크리처 가죽 한 개야."
+                                       : m_MerchantReply;
             auto rows =
                 r.WrapText(L"\"" + message + L"\"", m_Width - (offer ? 300.0f : 136.0f), 0.95f);
             for (size_t i = 0; i < rows.size(); ++i)
@@ -1622,8 +1652,11 @@ private:
                 L"'날이 저물기 전까지 지도에 표시된 곳까지 가려면 부지런히 달려야겠어.'"};
             static const wchar_t* combatLines[] = {
                 L"'이런, 야생 크리처야!'", L"'거점에서 가져온 도끼와 돌덩이로 공격해야겠어.'"};
+            static const wchar_t* healLines[] = {L"'이런, 크리처와 싸우면서 좀 다친 것 같아.'",
+                                                 L"'회복약을 좀 챙겨와서 다행이네.'"};
             const wchar_t* line = m_Lesson == 1             ? dashLines[m_LessonPage]
                                   : m_Lesson == 2           ? combatLines[m_LessonPage]
+                                  : m_Lesson == 3           ? healLines[m_LessonPage]
                                   : !m_QuestLine.empty()    ? m_QuestLine.c_str()
                                   : !m_VillageLines.empty() ? L""
                                                             : lines[m_IntroPage];
@@ -1639,6 +1672,16 @@ private:
         {
             Vec2 guide = Project(position);
             guide.y -= 95 * m_Scale / 28;
+            if (m_HealingLesson && !m_HealingDone)
+            {
+                if (Journey().medicineEquipped)
+                    DrawKeyIcon(r, guide, L"G");
+                else
+                {
+                    DrawKeyIcon(r, {guide.x - 22, guide.y}, L"E");
+                    DrawMouseGuide(r, {guide.x + 22, guide.y});
+                }
+            }
             if (Journey().dashUnlocked && m_DashDistance < 6.0f)
             {
                 DrawKeyIcon(r, guide, L"Shift", 64);

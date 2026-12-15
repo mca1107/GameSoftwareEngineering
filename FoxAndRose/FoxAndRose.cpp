@@ -528,22 +528,11 @@ void PublishMonitoring()
         return;
     }
     next = now + std::chrono::milliseconds(250);
-    const char* names[] = {"야생 지대",
-                           "모험의 시작",
-                           "왕",
-                           "허영심 많은 사람",
-                           "술꾼",
-                           "사업가",
-                           "가로등지기",
-                           "지리학자",
-                           "장미에게로"};
-    std::vector<MonitoringStage> stages(9);
-    for (int i = 0; i < 9; ++i)
-    {
-        stages[i].id = i;
-        stages[i].name = names[i];
-        stages[i].loaded = i >= 3 && Journey().Visited(i);
-    }
+    std::vector<MonitoringStage> stages(2);
+    stages[0].id = 0;
+    stages[0].name = "야생 지대 · 서쪽";
+    stages[1].id = 1;
+    stages[1].name = "모험의 시작";
     if (chapter1)
     {
         stages[1] = chapter1->Monitoring();
@@ -551,16 +540,11 @@ void PublishMonitoring()
     if (wilderness)
     {
         stages[0] = wilderness->MonitoringField();
-        stages[2] = wilderness->MonitoringVillage2();
     }
-    for (int i = 0; i < 9; ++i)
-    {
-        // A discovered but unfinished village remains in progress, including while away.
-        stages[i].status = i == 0                   ? (wilderness ? "방문 중" : "미방문")
-                           : Journey().Completed(i) ? "방문 완료"
-                           : Journey().Visited(i)   ? "방문 중"
-                                                    : "미방문";
-    }
+    stages[0].status = wilderness ? "방문 중" : "미방문";
+    stages[1].status = Journey().Completed(1) ? "방문 완료"
+                       : Journey().Visited(1) ? "방문 중"
+                                              : "미방문";
     const char* state = screen == Screen::Playing  ? "게임"
                         : screen == Screen::Main   ? "메인화면"
                         : screen == Screen::Paused ? "일시정지"
@@ -587,6 +571,19 @@ void PublishMonitoring()
                          : chapter1                    ? chapter1->MonitoringQuest()
                          : Journey().activeRegion == 0 ? "야생 지대 탐험"
                                                        : "지역 스토리 미구현";
+    const auto& map = SharedWorldMap();
+    auto addQuest = [&](const wchar_t* title, bool accepted, bool done)
+    {
+        auto& list = done       ? progress.completedQuests
+                     : accepted ? progress.activeQuests
+                                : progress.availableQuests;
+        list.push_back(MonitoringUtf8(title));
+    };
+    addQuest(L"지도의 길을 따라가기", map.trailQuest, map.bridgeQuest);
+    addQuest(L"다리 수리하기", map.bridgeQuest, map.bridgeRepaired);
+    QuestJournal journal;
+    for (int id : {1, 2})
+        addQuest(journal.Title(id), journal.Accepted(id), journal.Done(id));
     progress.visited = Journey().visited;
     progress.completed = Journey().completed;
     progress.mapPieces = Journey().mapPieces;
