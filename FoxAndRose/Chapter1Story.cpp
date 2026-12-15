@@ -44,7 +44,6 @@ const std::vector<Chapter1::DialogueLine>& Chapter1::DialogueLines() const
         {L"???", L"아... 파..."},
         {L"여우", L"?!"},
         {L"여우", L"뭐야...? 잘못 들은 건가?"},
-        {L"???", L"죽... 고... 싶지... 않..."},
         {L"???", L"집, 에..."},
         {L"???", L"...", true},
         {L"여우", L"잘못 들은 게 아니야! 크리처가 말을 할 줄 안다고...?"},
@@ -402,16 +401,11 @@ bool Chapter1::DrawStoryUI(Renderer& r)
                static_cast<float>(m_Height),
                {0.02f, 0.03f, 0.03f, alpha});
         r.Text(m_Width * 0.5f,
-               m_Height * 0.5f - 30,
-               L"여우는 장미와 함께 살던 거점을 떠나 모험을 시작한다.",
+               m_Height * 0.5f,
+               L"여우는 장미와 지내던 거점을 떠나 모험을 시작한다",
                {0.94f, 0.86f, 0.68f},
                1,
-               true);
-        r.Text(m_Width * 0.5f,
-               m_Height * 0.5f + 15,
-               L"챕터 2로 이어집니다",
-               {0.73f, 0.78f, 0.71f},
-               0.9f,
+               true,
                true);
         return true;
     }
@@ -446,9 +440,11 @@ bool Chapter1::DrawStoryUI(Renderer& r)
     if (m_Dialogue == Dialogue::Map && m_DialoguePage >= 2)
     {
         float availableHeight = (std::max)(80.0f, y - 64);
-        float mapWidth =
-            (std::min)(720.0f, (std::min)(m_Width - 64.0f, availableHeight * 400 / 210));
-        float mapHeight = mapWidth * 210 / 400;
+        StoryMapLayout layout(m_Width, m_Height);
+        float aspect = (layout.w - 64) / (2 * (std::max)(1.0f, layout.h - 240));
+        float content =
+            (std::min)(680.0f, (std::min)(m_Width - 96.0f, (availableHeight - 20) * aspect));
+        float mapWidth = content + 24, mapHeight = content / aspect + 20;
         float mapX = (m_Width - mapWidth) * 0.5f;
         float mapY = (std::max)(24.0f, (y - mapHeight) * 0.5f);
         DrawStoryMapPiece(r, 0, mapX, mapY, mapWidth, mapHeight);
