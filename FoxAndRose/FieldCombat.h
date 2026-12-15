@@ -20,6 +20,7 @@ public:
         Merchant,
         Resident,
         Loot,
+        FallenBoss,
         Stone,
         Impact
     };
@@ -30,6 +31,7 @@ public:
         Fighting,
         Defeated
     };
+    static constexpr float FallDuration = 1.5f;
     static constexpr int EnemyHp = 45;
     static constexpr int BossHp = EnemyHp * 20;
     static constexpr float ArenaRadius = 10.0f;
@@ -175,15 +177,24 @@ public:
 
     bool BeginCombatLesson(Vec2 player)
     {
+        // The refuge limits enemy AI, not the player's ability to notice a nearby creature.
+        const Unit* nearest = nullptr;
+        float best = 9.0f;
         for (const Unit* unit : units)
         {
-            if (IsChasing(*unit, player))
+            if (!unit->active || unit->kind != Kind::Enemy || unit->bridgeBoss)
+                continue;
+            float distance = WorldMap::Distance(player, unit->LocalPosition());
+            if (distance <= best && (distance <= 4.5f || IsChasing(*unit, player)))
             {
-                tutorialEnemy = unit;
-                return true;
+                nearest = unit;
+                best = distance;
             }
         }
-        return false;
+        if (!nearest)
+            return false;
+        tutorialEnemy = nearest;
+        return true;
     }
 
     bool Attack(Vec2 player, Vec2 target, bool ranged, Vec2 forward)
@@ -268,8 +279,6 @@ public:
             if (WorldMap::Distance(player, loot->LocalPosition()) < 1.4f &&
                 SharedWorldMap().ClearLine(player, loot->LocalPosition()))
             {
-                if (loot->bridgeBoss)
-                    continue;
                 loot->active = false;
                 if (loot->huntingLoot)
                 {
@@ -288,15 +297,19 @@ public:
         return found;
     }
 
+    bool CanCollectFang(Vec2 player) const
+    {
+        const auto& boss = *bridgeGuardian;
+        return boss.kind == Kind::FallenBoss && boss.life <= 0 && !hasFang &&
+               WorldMap::Distance(player, boss.LocalPosition()) < 1.4f &&
+               SharedWorldMap().ClearLine(player, boss.LocalPosition());
+    }
+
     bool CollectFang(Vec2 player)
     {
-        auto& boss = *bridgeGuardian;
-        if (bossState != BossState::Defeated || !boss.active ||
-            WorldMap::Distance(player, boss.LocalPosition()) >= 1.4f ||
-            !SharedWorldMap().ClearLine(player, boss.LocalPosition()))
+        if (!CanCollectFang(player))
             return false;
         hasFang = true;
-        boss.active = false;
         return true;
     }
 
@@ -596,6 +609,10 @@ public:
                 if (u->life <= 0)
                     u->active = false;
             }
+            else if (u->kind == Kind::FallenBoss)
+            {
+                u->life = (std::max)(0.0f, u->life - dt);
+            }
             else if (u->kind == Kind::Impact)
             {
                 u->life -= dt;
@@ -690,14 +707,20 @@ public:
                 DrawKeyIcon(r, {screen.x, screen.y - 110 * scale}, L"F");
             }
         }
+        else if (u.kind == Kind::FallenBoss)
+        {
+            float size = 70 * scale * CreatureScale(u);
+            r.Ellipse(screen, 24 * scale, 10 * scale, {0.08f, 0.06f, 0.05f, 0.5f});
+            const int frame = (std::min)(7, int((1 - u.life / FallDuration) * 8));
+            const std::string pose =
+                u.life > 0 ? "Tiger/Death/" + std::to_string(frame) : "Tiger/Fallen";
+            r.ResourceMesh(pose, screen, size, size, size, u.facing);
+            if (CanCollectFang(player))
+                DrawKeyIcon(r, {screen.x, screen.y - 48 * scale}, L"F");
+        }
         else if (u.kind == Kind::Loot)
         {
-            if (u.bridgeBoss)
-            {
-                r.Ellipse(screen, 24 * scale, 10 * scale, {0.08f, 0.06f, 0.05f, 0.5f});
-                DrawInventoryItem(r, 9, {screen.x, screen.y - 6 * scale}, scale);
-            }
-            else if (u.huntingLoot)
+            if (u.huntingLoot)
             {
                 r.Ellipse(screen, 12 * scale, 7 * scale, {0.43f, 0.30f, 0.19f});
                 r.Ellipse({screen.x + 4 * scale, screen.y - 3 * scale},
@@ -992,8 +1015,10 @@ private:
                 WorldMap::Distance(u.LocalPosition(), map.villages[0].center) <= 45)
                 ++map.forestKills;
             Gain(40);
-            // Reuse the defeated unit itself: no dropped loot is lost to a fixed pool limit.
-            u.kind = Kind::Loot;
+            // Leave the guardian's actor in the scene even after its fang is taken.
+            u.kind = u.bridgeBoss ? Kind::FallenBoss : Kind::Loot;
+            if (u.bridgeBoss)
+                u.life = FallDuration;
             u.huntingLoot = !u.bridgeBoss;
             u.medicine = false;
         }

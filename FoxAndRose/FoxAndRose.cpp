@@ -624,7 +624,8 @@ void PublishMonitoring()
         player.maxHp = status.maxHp;
         player.attack = status.attack;
         player.defense = status.defense;
-        player.skills = status.skillsUnlocked;
+        player.skills.assign(status.skillsUnlocked.begin(),
+                             status.skillsUnlocked.begin() + status.skillCount);
         player.items = status.items;
         player.effects = MonitoringUtf8(status.effects);
         player.sampleEffect = status.showSampleEffect;

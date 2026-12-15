@@ -30,6 +30,8 @@ public:
     {
         InventoryStatus result;
         result.attack = result.defense = 0;
+        result.skillCount = 1;
+        result.showSampleEffect = false;
         if (!m_Deposited)
         {
             result.items[3] = m_HasFood ? 1 : 0;

@@ -10,7 +10,7 @@ struct MonitoringPlayer
     bool available = false;
     int level = 1, experience = 0, nextLevelExperience = 100;
     int hp = 100, maxHp = 100, attack = 0, defense = 0;
-    std::array<bool, 4> skills{};
+    std::vector<bool> skills;
     std::array<int, 10> items{};
     std::string effects;
     bool sampleEffect = false;
