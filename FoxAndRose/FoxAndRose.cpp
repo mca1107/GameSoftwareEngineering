@@ -65,7 +65,14 @@ bool CanSkipChapter1()
     return chapter1 && Journey().activeRegion == 1;
 }
 
-Button SkipChapter1Button()
+bool CanSkipMaterials()
+{
+    return !chapter1 && !chapter2 && wilderness && wilderness->region == 0 &&
+           !SharedWorldMap().bridgeRepaired &&
+           (SharedWorldMap().timber < 3 || SharedWorldMap().rope < 2);
+}
+
+Button SkipButton()
 {
     return {width * 0.5f - 140, height * 0.5f + 94, 280, 54};
 }
@@ -209,19 +216,19 @@ void Display()
             renderer->Rect(width * 0.5f - 220,
                            height * 0.5f - 115,
                            440,
-                           CanSkipChapter1() ? 315.0f : 245.0f,
+                           (CanSkipChapter1() || CanSkipMaterials()) ? 315.0f : 245.0f,
                            {0.055f, 0.09f, 0.075f, 0.98f});
             renderer->Text(
                 width * 0.5f - 40, height * 0.5f - 85, L"일시정지", {0.95f, 0.85f, 0.6f});
             renderer->Text(
                 width * 0.5f - 126, height * 0.5f - 42, L"ESC를 다시 누르면 계속합니다.");
             DrawButton(MainButton(), L"메인화면으로");
-            if (CanSkipChapter1())
+            if (CanSkipChapter1() || CanSkipMaterials())
             {
-                DrawButton(SkipChapter1Button(), L"챕터 1 스킵");
+                DrawButton(SkipButton(), CanSkipChapter1() ? L"챕터 1 스킵" : L"재료 수집 스킵");
             }
             renderer->Text(width * 0.5f - 163,
-                           height * 0.5f + (CanSkipChapter1() ? 162 : 92),
+                           height * 0.5f + ((CanSkipChapter1() || CanSkipMaterials()) ? 162 : 92),
                            L"방문 기록과 현재 진행을 유지합니다.",
                            {0.65f, 0.73f, 0.65f});
         }
@@ -246,6 +253,12 @@ void Resize(int w, int h)
 
 void KeyDown(unsigned char key, int, int)
 {
+    if (screen == Screen::Playing && !chapter1 && !chapter2 && wilderness &&
+        wilderness->StoryStopped())
+    {
+        ResetInput();
+        return;
+    }
     key = Normalize(key);
     if (keys[key])
     {
@@ -391,9 +404,10 @@ void Mouse(int button, int state, int x, int y)
     }
     if (screen == Screen::Inventory)
     {
-        if (button == GLUT_LEFT_BUTTON)
+        if (button == GLUT_LEFT_BUTTON || button == GLUT_RIGHT_BUTTON)
         {
-            ClickInventoryPanel(width, height, x, y, CurrentStatus(), inventoryView);
+            ClickInventoryPanel(
+                width, height, x, y, CurrentStatus(), inventoryView, button == GLUT_RIGHT_BUTTON);
         }
         return;
     }
@@ -461,7 +475,14 @@ void Mouse(int button, int state, int x, int y)
     }
     if (screen == Screen::Paused)
     {
-        if (CanSkipChapter1() && SkipChapter1Button().Contains(x, y))
+        if (CanSkipMaterials() && SkipButton().Contains(x, y))
+        {
+            wilderness->SkipMaterials();
+            screen = Screen::Playing;
+            ResetInput();
+            return;
+        }
+        if (CanSkipChapter1() && SkipButton().Contains(x, y))
         {
             FinishChapter1();
             return;

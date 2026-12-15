@@ -125,13 +125,15 @@ struct WorldMap
             return false;
         }
         rewards[source] = true;
+        if (bridgeRepaired)
+            return false;
         if (source == 0 || source >= 3)
         {
-            ++timber;
+            timber = (std::min)(3, timber + 1);
         }
         else
         {
-            ++rope;
+            rope = (std::min)(2, rope + 1);
         }
         return true;
     }
