@@ -72,7 +72,10 @@
           46
         ]
       }
-    ]
+    ],
+    "fallen_file": "Bridge_Boss_Tiger_Fallen.glb",
+    "fallen_clips": [],
+    "fallen_transition": "After Death frame 46, use the same actor transform. Side-lying rest pose, closed eyes, no animation."
   },
   "injured": {
     "file": "Chapter1_Injured_Quadruped.glb",
