@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <queue>
+#include <deque>
 #ifdef FAR_ACTOR_SCENE
 #include "SceneGraph.h"
 #endif
@@ -455,12 +456,35 @@ public:
                     if (SharedWorldMap().rescueQuest == 2)
                     {
                         Vec2 before = u->LocalPosition();
-                        Vec2 goal = SharedWorldMap().ClearLine(before, player, CharacterRadius(*u))
-                                        ? player
-                                        : detour(before);
+                        // Follow the route the fox actually took around narrow corners.
+                        // Keep clearance for axis-separated movement on the last step around a corner.
+                        const float radius = CharacterRadius(*u) + 0.07f;
+                        Vec2 goal = player;
+                        if (map.ClearLine(before, player, radius))
+                            m_LeoTrail.clear();
+                        else
+                        {
+                            while (!m_LeoTrail.empty() &&
+                                   WorldMap::Distance(before, m_LeoTrail.front()) < 0.12f)
+                                m_LeoTrail.pop_front();
+                            while (m_LeoTrail.size() > 1 &&
+                                   map.ClearLine(before, m_LeoTrail[1], radius))
+                                m_LeoTrail.pop_front();
+                            goal = !m_LeoTrail.empty() &&
+                                           map.ClearLine(before, m_LeoTrail.front(), CharacterRadius(*u))
+                                       ? m_LeoTrail.front()
+                                       : detour(before);
+                        }
+                        if (m_LeoTrail.empty() || WorldMap::Distance(m_LeoTrail.back(), player) > 0.15f)
+                            m_LeoTrail.push_back(player);
+                        if (m_LeoTrail.size() > 256)
+                            m_LeoTrail.pop_front();
                         Vec2 d = Direction(before, goal);
                         float distance = WorldMap::Distance(before, player);
-                        float step = (std::min)((std::max)(0.0f, distance - 1.1f), dt * 4.1f);
+                        // Leave room to catch up after detours, even while the fox is sprinting.
+                        const float speed = 4.1f + (std::min)(1.5f, (std::max)(0.0f, distance - 2));
+                        float step = (std::min)({(std::max)(0.0f, distance - 1.1f),
+                                                 dt * speed, WorldMap::Distance(before, goal)});
                         MoveCharacter(u->LocalPosition(), {d.x * step, d.y * step}, u, player);
                         Vec2 moved{u->LocalPosition().x - before.x,
                                    u->LocalPosition().y - before.y};
@@ -814,6 +838,7 @@ private:
 #else
     std::vector<std::unique_ptr<Unit>> m_Owned;
 #endif
+    std::deque<Vec2> m_LeoTrail;
     float m_AttackTimer = 0, m_PathTimer = 0;
     static constexpr int PathSize = 41;
     std::array<int, PathSize * PathSize> m_Distances{};

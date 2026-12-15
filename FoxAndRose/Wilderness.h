@@ -391,12 +391,7 @@ public:
             if (target == 0)
                 VillageDialogue(map.forestQuest == 0 ? 1 : map.forestKills >= 10 ? 4 : 6);
             else
-                VillageDialogue(
-                    map.rescueQuest == 0 ? 2
-                    : map.rescueQuest == 2 && Leo() &&
-                            WorldMap::Distance(Leo()->LocalPosition(), QuestTargetPosition(1)) < 4
-                        ? 5
-                        : 7);
+                VillageDialogue(map.rescueQuest == 0 ? 2 : map.rescueQuest == 2 ? 5 : 7);
             return true;
         }
         if (target >= 0)
@@ -886,6 +881,13 @@ private:
             }
             Vec2 target = QuestTargetPosition(id);
             float current = WorldMap::Distance(position, target);
+            // The prompt and F interaction must agree on whether Leo has reached his grandfather.
+            if (id == 1 && map.rescueQuest == 2 && current < distance)
+            {
+                const auto* leo = Leo();
+                if (!leo || WorldMap::Distance(leo->LocalPosition(), target) >= 4)
+                    continue;
+            }
             if (current < distance && map.ClearLine(position, target))
             {
                 distance = current;
@@ -1685,7 +1687,7 @@ private:
                    {0.65f, 0.23f, 0.16f});
         }
         if (m_Combat.noticeTime > 0)
-            r.Text(m_Width * 0.5f, m_Height - 68, m_Combat.notice, {0.95f, 0.8f, 0.5f}, 0.8f, true);
+            r.Text(m_Width * 0.5f, m_Height - 68.0f, m_Combat.notice, {0.95f, 0.8f, 0.5f}, 0.8f, true);
         if (m_MerchantDialogue != MerchantDialogue::None)
         {
             const Color dialogBackground{0.025f, 0.05f, 0.04f, 0.97f};

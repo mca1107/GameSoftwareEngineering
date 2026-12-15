@@ -319,7 +319,7 @@ void Renderer::DrawModel(Model model, Vec2 origin, float scale, float angle, flo
     if (resource)
     {
         bool character = model == Model::Rose || model == Model::Creature;
-        float size = character ? 81 : model == Model::Crate ? 20 : 14;
+        const float size = character ? 81.0f : model == Model::Crate ? 20.0f : 14.0f;
         Vec2 anchor = origin;
         if (!character)
         {

@@ -105,7 +105,7 @@ void Chapter1::DrawObjectiveMarkers(Renderer& r, bool labels)
         {
             continue;
         }
-        Vec2 label = PlaceGuideIcon(m_Width, m_Height, p, false, placed);
+        Vec2 label = PlaceGuideIcon(float(m_Width), float(m_Height), p, false, placed);
         placed.push_back(label);
         DrawGoalIcon(r, label, goal.icon);
     }
