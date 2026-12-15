@@ -181,7 +181,7 @@ public:
         }
         else if (m_MerchantDialogue == MerchantDialogue::None && m_Lesson != 0)
         {
-            if (++m_LessonPage >= 2)
+            if (++m_LessonPage >= (m_Lesson == 4 ? 3 : 2))
             {
                 if (m_Lesson == 1)
                 {
@@ -276,6 +276,8 @@ public:
             return false;
         }
         auto& map = SharedWorldMap();
+        if (m_Combat.CollectFang(position))
+            return true;
         int target = NearbyQuestTarget();
         if (target == 6)
         {
@@ -457,7 +459,14 @@ public:
                 m_QuestLine = L"'드디어 다리를 수리할 재료를 다 모았어. 이제 다리로 돌아가자.'";
                 return;
             }
-            m_Combat.WakeBridgeBoss(position);
+            const Vec2 guardian = Project(m_Combat.arenaCenter);
+            const bool inView =
+                guardian.x >= 0 && guardian.x < m_Width && guardian.y >= 0 && guardian.y < m_Height;
+            if (m_Combat.ObserveBridgeBoss(position, inView))
+            {
+                StartLesson(4);
+                return;
+            }
             m_Combat.Update(dt, position, time);
             if (SharedWorldMap().bridgeRepaired && position.x >= 175 && position.y >= 117 &&
                 position.y <= 124)
@@ -1032,6 +1041,43 @@ private:
                     Project({x + 0.5f, 117}), Project({x + 0.5f, 124}), 2, {0.29f, 0.19f, 0.10f});
             }
         }
+        if (m_Combat.bossState == FieldCombat::BossState::Fighting)
+            DrawArena(r);
+    }
+
+    void DrawArena(Renderer& r) const
+    {
+        // An isometric ground circle projects to an ellipse with a 2:1 aspect ratio.
+        const float sx = 1.41421356f * m_Scale;
+        auto outline = [&](Vec2 center, float radius, Color color)
+        {
+            Vec2 last{center.x + radius, center.y};
+            for (int i = 1; i <= 80; ++i)
+            {
+                float angle = i * 6.2831853f / 80;
+                Vec2 next{center.x + radius * std::cos(angle),
+                          center.y + radius * 0.5f * std::sin(angle)};
+                r.Line(last, next, 2.5f, color);
+                last = next;
+            }
+        };
+        outline(
+            Project(m_Combat.arenaCenter), FieldCombat::ArenaRadius * sx, {1, 0.64f, 0.24f, 0.85f});
+        const auto& boss = *m_Combat.bridgeGuardian;
+        if (boss.bossAttack != 0 || boss.windup <= 0)
+            return;
+        const Vec2 p = Project(boss.strikePoint);
+        float radius = FieldCombat::SlamRadius * sx;
+        float progress =
+            (std::min)(1.0f,
+                       (FieldCombat::SlamTime - boss.windup) / (FieldCombat::SlamTime - 0.05f));
+        outline(p, radius, {1, 0.08f, 0.04f, 0.98f});
+        r.Ellipse(p, radius, radius / 2, {0.9f, 0.02f, 0.01f, 0.12f + 0.81f * progress * progress});
+        for (int layer = 1; layer <= 8; ++layer)
+        {
+            const float fill = radius * progress * (1 - (layer - 1) * 0.04f);
+            r.Ellipse(p, fill, fill / 2, {1, 0.02f, 0.01f, 0.18f});
+        }
     }
 
     void Block(Renderer& r,
@@ -1529,11 +1575,16 @@ private:
                 L"'날이 저물기 전까지 지도에 표시된 곳까지 가려면 부지런히 달려야겠어.'"};
             static const wchar_t* combatLines[] = {
                 L"'이런, 야생 크리처야!'", L"'거점에서 가져온 도끼와 돌덩이로 공격해야겠어.'"};
+            static const wchar_t* bossLines[] = {
+                L"'저 크리처는 뭐야? 아까까진 없었는데...'",
+                L"'다리를 수리하고 건너가려면 저 크리처를 쓰러뜨려야 할 것 같아.'",
+                L"'다른 크리처보다 훨씬 강해 보여...싸우려면 준비가 필요할 것 같네.'"};
             static const wchar_t* healLines[] = {L"'이런, 크리처와 싸우면서 좀 다친 것 같아.'",
                                                  L"'회복약을 좀 챙겨와서 다행이네.'"};
             const wchar_t* line = m_Lesson == 1             ? dashLines[m_LessonPage]
                                   : m_Lesson == 2           ? combatLines[m_LessonPage]
                                   : m_Lesson == 3           ? healLines[m_LessonPage]
+                                  : m_Lesson == 4           ? bossLines[m_LessonPage]
                                   : !m_QuestLine.empty()    ? m_QuestLine.c_str()
                                   : !m_VillageLines.empty() ? L""
                                                             : lines[m_IntroPage];
@@ -1583,7 +1634,9 @@ private:
             r.Rect(m_Width * 0.5f - 140, m_Height * 0.5f + 15, 280, 50, {0.23f, 0.31f, 0.22f});
             r.Text(m_Width * 0.5f,
                    m_Height * 0.5f + 40,
-                   L"거점 근처에서 다시 일어나기",
+                   m_Combat.bossState == FieldCombat::BossState::Fighting
+                       ? L"보스전에 다시 도전하기"
+                       : L"거점 근처에서 다시 일어나기",
                    Color(),
                    0.9f,
                    true,

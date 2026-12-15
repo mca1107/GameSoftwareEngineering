@@ -23,6 +23,23 @@ public:
         Stone,
         Impact
     };
+    enum class BossState
+    {
+        Hidden,
+        Watching,
+        Fighting,
+        Defeated
+    };
+    static constexpr int EnemyHp = 45;
+    static constexpr int BossHp = EnemyHp * 20;
+    static constexpr float ArenaRadius = 8.0f;
+    static constexpr float SlamRadius = 2.4f;
+    static constexpr float SlamTime = 1.65f;
+    static constexpr float RecoveryTime = 0.7f;
+    const Vec2 arenaCenter{156, 120};
+    BossState bossState = BossState::Hidden;
+    bool hasFang = false;
+
     struct Unit
 #ifdef FAR_ACTOR_SCENE
         : Actor
@@ -43,7 +60,7 @@ public:
 #endif
         Kind kind = Kind::Loot;
         Vec2 home, velocity;
-        int hp = 45, damage = 0;
+        int hp = EnemyHp, damage = 0;
         float cooldown = 0, flash = 0, stagger = 0, phase = 0, upright = 1, life = 0;
         bool active = true, medicine = false;
         bool huntingLoot = false;
@@ -57,10 +74,18 @@ public:
         bool bridgeBoss = false, guard = false;
         float bossIdleTime = 0;
         int bossAttack = 0;
+        float windup = 0;
+        Vec2 strikePoint{};
+
+        float WindupTime() const
+        {
+            return bossAttack == 0 ? SlamTime : 0.38f;
+        }
         Vec2 wanderTarget;
         float wanderTimer = 0;
         unsigned wanderStep = 0;
     };
+    Unit* bridgeGuardian = nullptr;
     std::vector<Unit*> units;
     RpgProgression stats;
     int ammo = 12, medicine = 2, scrap = 0;
@@ -104,7 +129,9 @@ public:
                          0,
                          creatureHide,
                          SharedWorldMap().timber,
-                         SharedWorldMap().rope}};
+                         SharedWorldMap().rope,
+                         0,
+                         hasFang ? 1 : 0}};
         result.mapPieces = Journey().mapPieces;
         result.showSampleEffect = false;
         result.skillsUnlocked[0] = Journey().dashUnlocked;
@@ -136,6 +163,8 @@ public:
 
     bool IsChasing(const Unit& unit, Vec2 player) const
     {
+        if (unit.bridgeBoss)
+            return bossState == BossState::Fighting;
         return unit.active && unit.kind == Kind::Enemy && !InChapter1Refuge(player) &&
                WorldMap::Distance(player, unit.LocalPosition()) < 9;
     }
@@ -234,6 +263,8 @@ public:
             if (WorldMap::Distance(player, loot->LocalPosition()) < 1.4f &&
                 SharedWorldMap().ClearLine(player, loot->LocalPosition()))
             {
+                if (loot->bridgeBoss)
+                    continue;
                 loot->active = false;
                 if (loot->huntingLoot)
                 {
@@ -252,18 +283,34 @@ public:
         return found;
     }
 
-    void WakeBridgeBoss(Vec2 player)
+    bool CollectFang(Vec2 player)
+    {
+        auto& boss = *bridgeGuardian;
+        if (bossState != BossState::Defeated || !boss.active ||
+            WorldMap::Distance(player, boss.LocalPosition()) >= 1.4f ||
+            !SharedWorldMap().ClearLine(player, boss.LocalPosition()))
+            return false;
+        hasFang = true;
+        boss.active = false;
+        return true;
+    }
+
+    // Discovery is a camera event. Detection is a separate, shorter-range AI event.
+    bool ObserveBridgeBoss(Vec2 player, bool inView)
     {
         const auto& map = SharedWorldMap();
-        if (!map.bridgeQuest || map.timber < 3 || map.rope < 2 || map.bridgeBossDefeated ||
-            WorldMap::Distance(player, {163, 120}) > 13)
-            return;
-        for (auto* u : units)
-            if (u->bridgeBoss && !u->active && u->kind == Kind::Enemy)
-            {
-                u->home = u->LocalPosition() = {player.x < 159 ? 162.0f : 155.0f, 120};
-                u->active = true;
-            }
+        auto& boss = *bridgeGuardian;
+        if (bossState == BossState::Hidden && inView && map.bridgeQuest && map.timber >= 3 &&
+            map.rope >= 2 && !map.bridgeBossDefeated)
+        {
+            boss.active = true;
+            bossState = BossState::Watching;
+            return true;
+        }
+        if (bossState == BossState::Watching && WorldMap::Distance(player, arenaCenter) <= 5 &&
+            map.ClearLine(arenaCenter, player))
+            bossState = BossState::Fighting;
+        return false;
     }
 
     void Heal(bool tutorial = false)
@@ -279,6 +326,16 @@ public:
     {
         damageTaken = false;
         player = SharedWorldMap().Chapter1Spawn();
+        if (bossState == BossState::Fighting)
+        {
+            // Retry inside the boundary. Only victory releases the arena.
+            player = {150, 120};
+            auto& boss = *bridgeGuardian;
+            boss.LocalPosition() = arenaCenter;
+            boss.hp = BossHp;
+            boss.windup = boss.cooldown = boss.stagger = 0;
+            boss.bossAttack = 0;
+        }
         stats.hp = stats.maxHp;
         invulnerable = 3;
         knockbackTime = 0;
@@ -307,6 +364,9 @@ public:
                                       axis == 0 ? Vec2{delta.x / steps, 0}
                                                 : Vec2{0, delta.y / steps},
                                       radius);
+                if (bossState == BossState::Fighting && (!self || self->bridgeBoss) &&
+                    WorldMap::Distance(candidate, arenaCenter) > ArenaRadius - radius)
+                    continue;
                 auto overlaps = [&](Vec2 other, float otherRadius)
                 {
                     float next = WorldMap::Distance(candidate, other);
@@ -423,6 +483,17 @@ public:
                 u->cooldown = (std::max)(0.0f, u->cooldown - dt);
                 u->flash = (std::max)(0.0f, u->flash - dt);
                 bool aggressive = IsChasing(*u, player);
+                if (u->bridgeBoss)
+                {
+                    u->bossIdleTime += dt;
+                    u->walking = false;
+                    if (!aggressive || UpdateBossAttack(*u, player, dt))
+                    {
+                        if (!stats.hp)
+                            break;
+                        continue;
+                    }
+                }
                 if (u->guard && !aggressive)
                     continue;
                 u->guard = false;
@@ -467,7 +538,9 @@ public:
                         !map.ClearLine(u->LocalPosition(), player, CharacterRadius(*u)))
                         goal = detour(u->LocalPosition());
                     Vec2 d = Direction(u->LocalPosition(), goal);
-                    float speed = aggressive ? (1.0f * 36 / 28) : (0.55f * 36 / 28);
+                    float speed = u->bridgeBoss ? 2.1f
+                                  : aggressive  ? (1.0f * 36 / 28)
+                                                : (0.55f * 36 / 28);
                     float remaining = WorldMap::Distance(u->LocalPosition(), goal);
                     float travel = remaining > 0.10f ? (std::min)(speed * dt, remaining) : 0.0f;
                     MoveCharacter(u->LocalPosition(), {d.x * travel, d.y * travel}, u, player);
@@ -487,29 +560,15 @@ public:
                 if (u->bridgeBoss)
                 {
                     u->walking = distanceMoved > 0.0001f;
-                    u->bossIdleTime += dt;
+                    continue;
                 }
                 if (aggressive &&
                     WorldMap::Distance(player, u->LocalPosition()) < 0.50f + CharacterRadius(*u) &&
                     u->cooldown <= 0 && invulnerable <= 0 &&
                     map.ClearLine(u->LocalPosition(), player))
                 {
-                    damageTaken = true;
-                    stats.hp =
-                        (std::max)(0,
-                                   stats.hp -
-                                       (std::max)(1, (u->bridgeBoss ? 22 : 12) - stats.defense));
                     u->cooldown = 1.2f;
-                    if (u->bridgeBoss)
-                        u->bossAttack = (u->bossAttack + 1) % 3;
-                    invulnerable = 1.2f;
-                    knockbackTime = 0.24f;
-                    Vec2 away = Direction(u->LocalPosition(), player);
-                    if (WorldMap::Distance({}, away) < 0.001f)
-                    {
-                        away = {0, 1};
-                    }
-                    knockbackVelocity = {away.x * 6.0f, away.y * 6.0f};
+                    DamagePlayer(u->LocalPosition(), player, 12);
                     if (!stats.hp)
                         break;
                 }
@@ -567,18 +626,20 @@ public:
             {
                 const char* clip = u.walking ? (alert ? "Run" : "Walk") : "Idle";
                 int frame = static_cast<int>(u.walking ? u.phase * 1.2732395f : u.bossIdleTime * 4) % 8;
-                if (u.stagger > 0)
+                if (u.windup > 0 || u.cooldown > 0)
+                {
+                    const char* attacks[] = {
+                        "Attack_Rear_Slam", "Attack_Slash_L", "Attack_Slash_R"};
+                    clip = attacks[u.bossAttack];
+                    const int contact = u.bossAttack == 0 ? 5 : 4;
+                    frame = u.windup > 0
+                                ? int(contact * (1 - u.windup / u.WindupTime()))
+                                : contact + int((8 - contact) * (1 - u.cooldown / RecoveryTime));
+                }
+                else if (u.stagger > 0)
                 {
                     clip = "Hit";
                     frame = static_cast<int>((0.2f - u.stagger) * 40);
-                }
-                else if (u.cooldown > 0.6f)
-                {
-                    // Damage is immediate. Start at contact and play the recovery.
-                    const char* attacks[] = {"Attack_Rear_Slam", "Attack_Slash_L", "Attack_Slash_R"};
-                    clip = attacks[u.bossAttack];
-                    const int contact = u.bossAttack == 0 ? 5 : 4;
-                    frame = contact + static_cast<int>((1.2f - u.cooldown) * (8 - contact) / 0.6f);
                 }
                 const float size = 70 * scale;
                 drawn = r.ResourceMesh(std::string("Tiger/") + clip + "/" + std::to_string((std::min)(7, frame)),
@@ -592,7 +653,7 @@ public:
                           18 * scale,
                           12 * scale,
                           {1, 0.65f, 0.3f, u.flash * 2});
-            if (u.bridgeBoss || u.hp < 45)
+            if (u.bridgeBoss || u.hp < EnemyHp)
             {
                 r.Rect(screen.x - 18 * healthBarScale,
                        top - 10 * healthBarScale,
@@ -601,7 +662,7 @@ public:
                        {0.1f, 0.08f, 0.06f});
                 r.Rect(screen.x - 18 * healthBarScale,
                        top - 10 * healthBarScale,
-                       36 * healthBarScale * u.hp / (u.bridgeBoss ? 360 : 45),
+                       36 * healthBarScale * u.hp / (u.bridgeBoss ? BossHp : EnemyHp),
                        4 * healthBarScale,
                        {0.8f, 0.2f, 0.1f});
             }
@@ -636,7 +697,12 @@ public:
         }
         else if (u.kind == Kind::Loot)
         {
-            if (u.huntingLoot)
+            if (u.bridgeBoss)
+            {
+                r.Ellipse(screen, 24 * scale, 10 * scale, {0.08f, 0.06f, 0.05f, 0.5f});
+                DrawInventoryItem(r, 9, {screen.x, screen.y - 6 * scale}, scale);
+            }
+            else if (u.huntingLoot)
             {
                 r.Ellipse(screen, 12 * scale, 7 * scale, {0.43f, 0.30f, 0.19f});
                 r.Ellipse({screen.x + 4 * scale, screen.y - 3 * scale},
@@ -782,9 +848,10 @@ private:
                 npc.village = i;
             }
         }
-        Unit& boss = Add(Kind::Enemy, {158, 120});
+        Unit& boss = Add(Kind::Enemy, arenaCenter);
+        bridgeGuardian = &boss;
         boss.bridgeBoss = true;
-        boss.hp = 360;
+        boss.hp = BossHp;
         boss.active = false;
         Vec2 sentry = map.Chapter1Spawn();
         sentry.x += 5.6f;
@@ -856,11 +923,61 @@ private:
         stats.Gain(amount);
     }
 
+    void DamagePlayer(Vec2 origin, Vec2 player, int damage)
+    {
+        if (invulnerable > 0)
+            return;
+        damageTaken = true;
+        stats.hp = (std::max)(0, stats.hp - (std::max)(1, damage - stats.defense));
+        invulnerable = 1.2f;
+        knockbackTime = 0.24f;
+        Vec2 away = Direction(origin, player);
+        if (WorldMap::Distance({}, away) < 0.001f)
+            away = {0, 1};
+        knockbackVelocity = {away.x * 6, away.y * 6};
+    }
+
+    // Return true while committed to a strike or recovering. Never retarget a windup.
+    bool UpdateBossAttack(Unit& boss, Vec2 player, float dt)
+    {
+        if (boss.cooldown > 0)
+            return true;
+        const Vec2 origin = boss.LocalPosition();
+        if (boss.windup > 0)
+        {
+            boss.windup = (std::max)(0.0f, boss.windup - dt);
+            if (boss.windup == 0)
+            {
+                bool slam = boss.bossAttack == 0;
+                Vec2 facing = Direction(origin, boss.strikePoint);
+                Vec2 target = Direction(origin, player);
+                bool hit = slam ? WorldMap::Distance(player, boss.strikePoint) <= SlamRadius
+                                : WorldMap::Distance(player, origin) <= 2.1f &&
+                                      facing.x * target.x + facing.y * target.y > 0.25f;
+                if (hit && SharedWorldMap().ClearLine(origin, player))
+                    DamagePlayer(origin, player, slam ? 42 : 22);
+                boss.cooldown = RecoveryTime;
+            }
+            return true;
+        }
+        const int next = (boss.bossAttack + 1) % 3;
+        if (WorldMap::Distance(origin, player) > (next == 0 ? 3.0f : 1.7f) ||
+            !SharedWorldMap().ClearLine(origin, player))
+            return false;
+        boss.bossAttack = next;
+        boss.strikePoint = player;
+        boss.facing = CreatureFacingFromMovement(Direction(origin, player), boss.facing);
+        boss.windup = boss.WindupTime();
+        return true;
+    }
+
     void Hit(Unit& u, int damage, Vec2 direction)
     {
+        if (u.bridgeBoss && bossState != BossState::Fighting)
+            return;
         u.hp = (std::max)(0, u.hp - damage);
         u.flash = 0.18f;
-        u.stagger = 0.2f;
+        u.stagger = u.bridgeBoss ? 0 : 0.2f;
         u.velocity = {direction.x * 4.5f, direction.y * 4.5f};
         if (Unit* effect = Reuse(Kind::Impact))
         {
@@ -871,14 +988,18 @@ private:
         {
             auto& map = SharedWorldMap();
             if (u.bridgeBoss)
+            {
+                bossState = BossState::Defeated;
                 map.bridgeBossDefeated = true;
+                u.windup = 0;
+            }
             if (map.forestQuest == 1 && map.forestKills < 10 &&
                 WorldMap::Distance(u.LocalPosition(), map.villages[0].center) <= 45)
                 ++map.forestKills;
             Gain(40);
             // Reuse the defeated unit itself: no dropped loot is lost to a fixed pool limit.
             u.kind = Kind::Loot;
-            u.huntingLoot = true;
+            u.huntingLoot = !u.bridgeBoss;
             u.medicine = false;
         }
     }
